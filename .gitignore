@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+*.pdf
+*.docx
+*.png
+*.jpg
+*.jpeg
+.DS_Store
+.vercel
+dist/
+coverage/

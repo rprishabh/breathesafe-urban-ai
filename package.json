@@ -1,0 +1,20 @@
+{
+  "name": "breathesafe-urban-ai",
+  "version": "1.0.0",
+  "description": "BreatheSafe Urban AI — Urban Smog & Lifestyle Impact Assistant for families navigating severe winter smog.",
+  "type": "module",
+  "scripts": {
+    "test": "node test.js",
+    "lint": "node scripts/lint.js"
+  },
+  "keywords": [
+    "air-quality",
+    "pm25",
+    "winter-smog",
+    "gemini-ai",
+    "open-meteo",
+    "environmental-health",
+    "accessibility"
+  ],
+  "license": "MIT"
+}
