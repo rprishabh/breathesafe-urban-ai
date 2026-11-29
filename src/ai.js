@@ -4,7 +4,7 @@ import {
 } from './constants.js';
 import { safeJSONParse, sanitizeInput, validateApiKey } from './security.js';
 
-const AI_TIMEOUT_MS = 12000;
+const AI_TIMEOUT_MS = 25000;
 const FATAL_STATUSES = new Set([400, 401, 403]);
 
 /** Private in-memory session key closure; never persisted to browser storage or cookies. */
@@ -117,10 +117,13 @@ function extractReplyText(json) {
  * @param {object} headers Request headers.
  * @param {object} body Request JSON body.
  * @param {Function} fetchImpl Fetch implementation.
+ * @param {AbortSignal} [externalSignal] Optional caller abort signal.
  * @returns {Promise<{ok: boolean, status: number, text: string, model?: string, error?: string}>} HTTP result.
  */
-async function postJsonWithTimeout(url, headers, body, fetchImpl) {
+async function postJsonWithTimeout(url, headers, body, fetchImpl, externalSignal) {
   const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  externalSignal?.addEventListener('abort', onAbort, { once: true });
   const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
   try {
     const res = await fetchImpl(url, {
@@ -128,14 +131,12 @@ async function postJsonWithTimeout(url, headers, body, fetchImpl) {
       body: JSON.stringify(body), redirect: 'error', signal: controller.signal,
     });
     const json = safeJSONParse(await res.text(), {});
-    return {
-      ok: res.ok, status: res.status, text: extractReplyText(json),
-      model: json.model, error: json?.error?.message || json?.error,
-    };
+    return { ok: res.ok, status: res.status, text: extractReplyText(json), model: json.model, error: json?.error?.message || json?.error };
   } catch (err) {
     return { ok: false, status: 502, text: '', error: err?.name === 'AbortError' ? 'Gemini request timed out.' : 'Gemini endpoint unreachable.' };
   } finally {
     clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onAbort);
   }
 }
 
@@ -143,19 +144,21 @@ async function postJsonWithTimeout(url, headers, body, fetchImpl) {
  * Executes a Gemini request either directly via in-memory BYOK key or `/api/gemini` proxy.
  * @param {object} requestBody Gemini `generateContent` body.
  * @param {Function} [fetchImpl=fetch] Fetch implementation.
+ * @param {{mode?: string, signal?: AbortSignal}} [opts] Optional proxy mode and abort signal.
  * @returns {Promise<{ok: boolean, text?: string, model?: string, error?: string}>} Result.
  */
-async function executeGeminiRequest(requestBody, fetchImpl = fetch) {
+async function executeGeminiRequest(requestBody, fetchImpl = fetch, opts = {}) {
+  const { mode, signal } = opts;
   if (!sessionApiKey) {
-    const proxyRes = await postJsonWithTimeout('/api/gemini', {}, requestBody, fetchImpl);
-    if (proxyRes.ok && proxyRes.text) {
-      return { ok: true, model: proxyRes.model || GEMINI_MODEL_PRIORITY[0], text: proxyRes.text };
-    }
+    const proxyBody = mode ? { ...requestBody, mode } : requestBody;
+    const proxyRes = await postJsonWithTimeout('/api/gemini', {}, proxyBody, fetchImpl, signal);
+    if (proxyRes.ok && proxyRes.text) { return { ok: true, model: proxyRes.model || GEMINI_MODEL_PRIORITY[0], text: proxyRes.text }; }
     return { ok: false, error: sanitizeInput(proxyRes.error || `Proxy HTTP ${proxyRes.status}`, 200) };
   }
   let lastError = 'Gemini request failed.';
   for (const model of GEMINI_MODEL_PRIORITY) {
-    const res = await postJsonWithTimeout(`${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': sessionApiKey }, requestBody, fetchImpl);
+    if (signal?.aborted) { return { ok: false, error: 'Gemini request cancelled.' }; }
+    const res = await postJsonWithTimeout(`${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': sessionApiKey }, requestBody, fetchImpl, signal);
     if (res.ok && res.text) { return { ok: true, model, text: res.text }; }
     lastError = sanitizeInput(res.error || `Gemini HTTP ${res.status}`, 200);
     if (FATAL_STATUSES.has(res.status)) { return { ok: false, error: lastError }; }
@@ -270,20 +273,19 @@ export async function generateLiveAdvisory(airAnalysis, impact, profile, fetchIm
  * @param {object} impact Verified impact calculations.
  * @param {object} profile Household profile.
  * @param {Function} [fetchImpl=fetch] Fetch implementation.
+ * @param {AbortSignal} [signal] Optional request abort signal.
  * @returns {Promise<{answer: string, isLiveAi: boolean, modelUsed: string}>} Grounded answer.
  */
-export async function askBreatheSafeCoach(rawQuestion, airAnalysis, impact, profile, fetchImpl = fetch) {
+export async function askBreatheSafeCoach(rawQuestion, airAnalysis, impact, profile, fetchImpl = fetch, signal = undefined) {
   const question = sanitizeInput(rawQuestion, 320);
-  if (!question) {
-    return { answer: 'Enter a specific question about outdoor timing, commute, or indoor air defense.', isLiveAi: false, modelUsed: 'validation' };
-  }
+  if (!question) { return { answer: 'Enter a specific question about outdoor timing, commute, or indoor air defense.', isLiveAi: false, modelUsed: 'validation' }; }
   const verified = buildVerifiedContext(airAnalysis, impact, profile);
   const requestBody = {
-    systemInstruction: { parts: [{ text: 'You are BreatheSafe Coach. Answer in 3-5 sentences using ONLY verified_data numbers in the requested language, prioritizing vulnerable family members.' }] },
+    systemInstruction: { parts: [{ text: 'You are BreatheSafe Coach. Answer concisely in 2-4 sentences using ONLY verified_data numbers in the requested language, prioritizing vulnerable family members.' }] },
     contents: [{ role: 'user', parts: [{ text: `verified_data: ${JSON.stringify(verified)}\nquestion: ${question}` }] }],
-    generationConfig: { temperature: 0.35, maxOutputTokens: 450, responseMimeType: 'text/plain' },
+    generationConfig: { temperature: 0.3, maxOutputTokens: 280, responseMimeType: 'text/plain' },
   };
-  const res = await executeGeminiRequest(requestBody, fetchImpl);
+  const res = await executeGeminiRequest(requestBody, fetchImpl, { mode: 'coach', signal });
   if (res.ok && res.text) {
     return { answer: sanitizeInput(res.text, 1200), isLiveAi: true, modelUsed: res.model };
   }

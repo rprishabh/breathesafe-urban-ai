@@ -117,6 +117,7 @@ function bindSimulatorEvents(refs, handlers) {
  * @returns {void}
  */
 function bindStudioEvents(refs, handlers) {
+  let activeCoachController = null;
   refs.generateAiBtn?.addEventListener('click', () => handlers.onGenerateAdvisory());
   refs.readAloudBtn?.addEventListener('click', () => handlers.onToggleReadAloud());
   refs.aiTablist?.addEventListener('click', (e) => {
@@ -131,9 +132,17 @@ function bindStudioEvents(refs, handlers) {
     const chip = e.target.closest('[data-prompt]');
     if (chip && refs.coachInput) { refs.coachInput.value = chip.dataset.prompt || ''; refs.coachInput.focus(); }
   });
-  refs.coachForm?.addEventListener('submit', (e) => {
+  refs.coachForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    handlers.onAskCoach(refs.coachInput?.value || '');
+    if (activeCoachController) { return; }
+    activeCoachController = new AbortController();
+    if (refs.coachSubmitBtn) { refs.coachSubmitBtn.disabled = true; refs.coachSubmitBtn.textContent = 'Thinking…'; }
+    try {
+      await handlers.onAskCoach(refs.coachInput?.value || '', activeCoachController.signal);
+    } finally {
+      activeCoachController = null;
+      if (refs.coachSubmitBtn) { refs.coachSubmitBtn.disabled = false; refs.coachSubmitBtn.textContent = 'Ask Coach'; }
+    }
   });
 }
 

@@ -139,13 +139,14 @@ function handleByokSave(refs, rawKey) {
  * Handles interactive Ask BreatheSafe Coach form submissions.
  * @param {object} refs Cached DOM elements.
  * @param {string} question User question.
+ * @param {AbortSignal} [signal] Active request abort signal.
  * @returns {Promise<void>} Resolves when reply renders.
  */
-async function handleAskCoach(refs, question) {
+async function handleAskCoach(refs, question, signal) {
   if (!state.airAnalysis || !state.impact) { return; }
   if (refs.coachSubmitBtn) { refs.coachSubmitBtn.disabled = true; refs.coachSubmitBtn.textContent = 'Thinking…'; }
   try {
-    const reply = await askBreatheSafeCoach(question, state.airAnalysis, state.impact, state.profile);
+    const reply = await askBreatheSafeCoach(question, state.airAnalysis, state.impact, state.profile, fetch, signal);
     refs.coachResponse?.replaceChildren(
       createSafeElement('span', { className: 'coach-meta mono', text: reply.isLiveAi ? `Answered by ${reply.modelUsed}` : 'Deterministic Grounded Reply' }),
       createSafeElement('p', { text: reply.answer }),
@@ -223,7 +224,7 @@ function initApp() {
     onGenerateAdvisory: () => runAdvisorySynthesis(refs),
     onToggleReadAloud: () => toggleAdvisorySpeech(state.advisory ? `${state.advisory.headline}. ${state.advisory.whatsappSummary}` : '', state.profile.language, refs.readAloudBtn, refs.announcer),
     onCopyWhatsapp: async () => { if (state.advisory?.whatsappSummary && navigator.clipboard?.writeText) { await navigator.clipboard.writeText(state.advisory.whatsappSummary).catch(() => {}); announcePolite(refs.announcer, 'WhatsApp family bulletin copied.'); } },
-    onAskCoach: (question) => handleAskCoach(refs, question),
+    onAskCoach: (question, signal) => handleAskCoach(refs, question, signal),
   });
   state.profile = readProfileFromDom(refs);
   loadCityTelemetry(refs, PRESET_CITIES[0]);

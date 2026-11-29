@@ -2,7 +2,7 @@ import { GEMINI_API_BASE, GEMINI_MODEL_PRIORITY } from '../src/constants.js';
 import { safeJSONParse, sanitizeInput } from '../src/security.js';
 
 const MAX_PAYLOAD_BYTES = 20480;
-const UPSTREAM_TIMEOUT_MS = 12000;
+const UPSTREAM_TIMEOUT_MS = 25000;
 const ALLOWED_MODELS = new Set(GEMINI_MODEL_PRIORITY);
 const FATAL_STATUSES = new Set([400, 401, 403]);
 const ALLOWED_GEMINI_HOST = 'generativelanguage.googleapis.com';
@@ -117,6 +117,21 @@ function resolveModelOrder(preferred) {
 }
 
 /**
+ * Resolves bounded generationConfig parameters, keeping interactive Coach calls fast.
+ * @param {object} body Parsed client request body.
+ * @returns {{temperature: number, maxOutputTokens: number, responseMimeType: string}} Safe config.
+ */
+function resolveGenerationConfig(body) {
+  const isCoach = body?.mode === 'coach';
+  const responseMimeType = body?.generationConfig?.responseMimeType === 'application/json' ? 'application/json' : 'text/plain';
+  const rawMax = Number(body?.generationConfig?.maxOutputTokens);
+  const maxOutputTokens = Number.isFinite(rawMax) && rawMax >= 64 && rawMax <= 1400 ? Math.round(rawMax) : (isCoach ? 280 : 1400);
+  const rawTemp = Number(body?.generationConfig?.temperature);
+  const temperature = Number.isFinite(rawTemp) && rawTemp >= 0 && rawTemp <= 1 ? rawTemp : (isCoach ? 0.3 : 0.35);
+  return { temperature, maxOutputTokens, responseMimeType };
+}
+
+/**
  * Sanitizes and shapes the client payload into a safe Gemini generateContent body.
  * @param {object} body Parsed request payload.
  * @returns {{ok: boolean, upstreamBody?: object, models?: string[], error?: string}} Validated upstream body.
@@ -133,11 +148,7 @@ export function buildGeminiUpstreamBody(body) {
     }
     sanitizedContents.push({ role: turn?.role === 'model' ? 'model' : 'user', parts: [{ text }] });
   }
-  const responseMimeType = body?.generationConfig?.responseMimeType === 'application/json' ? 'application/json' : 'text/plain';
-  const upstreamBody = {
-    contents: sanitizedContents,
-    generationConfig: { temperature: 0.35, maxOutputTokens: 1400, responseMimeType },
-  };
+  const upstreamBody = { contents: sanitizedContents, generationConfig: resolveGenerationConfig(body) };
   const sysText = sanitizeInput(body?.systemInstruction?.parts?.[0]?.text || '', 2400);
   if (sysText) {
     upstreamBody.systemInstruction = { parts: [{ text: sysText }] };
@@ -184,7 +195,7 @@ async function callSingleGeminiModel(model, apiKey, upstreamBody, fetchImpl) {
     return { ok: false, status: response.status, model, error: redactErrorText(parsed?.error?.message || `Upstream error ${response.status}`) };
   } catch (err) {
     const isAbort = err?.name === 'AbortError';
-    return { ok: false, status: isAbort ? 504 : 502, model, error: isAbort ? 'Gemini timed out after 12s.' : 'Upstream fetch failed.' };
+    return { ok: false, status: isAbort ? 504 : 502, model, error: isAbort ? 'Gemini timed out after 25s.' : 'Upstream fetch failed.' };
   } finally {
     clearTimeout(timerId);
   }

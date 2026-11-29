@@ -250,9 +250,13 @@ await test('24. ai.js BYOK closure stores key in memory only & grounds synthesis
 await test('25. askBreatheSafeCoach answers grounded follow-up questions', async () => {
   setSessionApiKey(VALID_TEST_KEY);
   const impact = calculateChoiceImpact(SAMPLE_ANALYSIS, SAMPLE_PROFILE, []);
-  const reply = await askBreatheSafeCoach('Play cricket at 4 PM?', SAMPLE_ANALYSIS, impact, SAMPLE_PROFILE, async () => ({
-    ok: true, status: 200, async text() { return JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Keep play indoors.' }] } }] }); },
-  }));
+  const reply = await askBreatheSafeCoach('Play cricket at 4 PM?', SAMPLE_ANALYSIS, impact, SAMPLE_PROFILE, async (_u, opts) => {
+    const sent = JSON.parse(opts.body);
+    assert.equal(sent.generationConfig.maxOutputTokens, 280);
+    assert.equal(sent.generationConfig.temperature, 0.3);
+    assert.equal(sent.mode, undefined);
+    return { ok: true, status: 200, async text() { return JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Keep play indoors.' }] } }] }); } };
+  });
   assert.equal(reply.isLiveAi, true);
   assert.equal(reply.answer, 'Keep play indoors.');
   clearSessionApiKey();
