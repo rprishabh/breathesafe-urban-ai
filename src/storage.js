@@ -66,7 +66,8 @@ export function clearSessionSnapshot() {
  * @returns {string} Pretty-printed JSON string.
  */
 export function exportSessionJson(snapshotOverride = null) {
-  const source = snapshotOverride || currentSnapshot || { note: 'No session snapshot recorded yet.' };
+  const source = snapshotOverride ||
+    currentSnapshot || { note: 'No session snapshot recorded yet.' };
   const cleaned = stripSensitiveFields({
     exportedAt: new Date().toISOString(),
     application: 'BreatheSafe Urban AI',
@@ -85,7 +86,8 @@ export function triggerJsonDownload(filename, jsonText) {
   if (typeof document === 'undefined' || typeof URL?.createObjectURL !== 'function') {
     return false;
   }
-  const safeName = sanitizeInput(filename, 80).replace(/[^A-Za-z0-9._-]/g, '-') || 'breathesafe-report.json';
+  const safeName =
+    sanitizeInput(filename, 80).replace(/[^A-Za-z0-9._-]/g, '-') || 'breathesafe-report.json';
   const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
   const blobUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');

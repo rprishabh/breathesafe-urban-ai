@@ -20,7 +20,7 @@ function nonNeg(raw, decimals = 1) {
 /**
  * Computes linear-interpolated AQI from pollutant concentration and breakpoint bands.
  * @param {number} concentration Pollutant concentration (`µg/m³`).
- * @param {readonly Array<object>} breakpoints Ordered AQI breakpoint bands.
+ * @param {ReadonlyArray<object>} breakpoints Ordered AQI breakpoint bands.
  * @returns {number} Integer AQI score clamped to `0..500`.
  */
 export function computeBreakpointAqi(concentration, breakpoints) {
@@ -31,7 +31,9 @@ export function computeBreakpointAqi(concentration, breakpoints) {
   for (const band of breakpoints) {
     if (value <= band.cHigh) {
       const clamped = Math.max(band.cLow, value);
-      return Math.round(((clamped - band.cLow) / (band.cHigh - band.cLow)) * (band.iHigh - band.iLow) + band.iLow);
+      return Math.round(
+        ((clamped - band.cLow) / (band.cHigh - band.cLow)) * (band.iHigh - band.iLow) + band.iLow,
+      );
     }
   }
   return SMOG_THRESHOLDS.maxAqi;
@@ -90,8 +92,8 @@ export function computeVentilationCoefficient(pblHeightM, windSpeedMs) {
  */
 export function isInversionLocked(pblHeightM, ventilationCoeff) {
   return (
-    pblHeightM < INVERSION_THRESHOLDS.minPblMeters
-    || ventilationCoeff < INVERSION_THRESHOLDS.minVentilationCoeff
+    pblHeightM < INVERSION_THRESHOLDS.minPblMeters ||
+    ventilationCoeff < INVERSION_THRESHOLDS.minVentilationCoeff
   );
 }
 
@@ -104,7 +106,10 @@ export function enrichHourlyDispersion(hourly) {
   const enriched = [];
   for (const item of Array.isArray(hourly) ? hourly : []) {
     const pm25 = nonNeg(item.pm25);
-    const usAqi = item.usAqi > 0 ? Math.min(SMOG_THRESHOLDS.maxAqi, Math.round(item.usAqi)) : calculateUsAqiFromPm25(pm25);
+    const usAqi =
+      item.usAqi > 0
+        ? Math.min(SMOG_THRESHOLDS.maxAqi, Math.round(item.usAqi))
+        : calculateUsAqiFromPm25(pm25);
     const pblHeightM = Math.max(
       SMOG_THRESHOLDS.minPblMeters,
       Math.round(Number(item.pblHeightM) || INVERSION_THRESHOLDS.defaultFallbackPblMeters),
@@ -138,7 +143,8 @@ function scoreTwoHourBlock(first, second) {
   const avgVc = (first.ventilationCoeff + second.ventilationCoeff) / 2;
   const avgPm25 = (first.pm25 + second.pm25) / 2;
   const lockedPenalty = SMOG_THRESHOLDS.inversionScorePenalty;
-  const penalty = (first.inversionLocked ? lockedPenalty : 0) + (second.inversionLocked ? lockedPenalty : 0);
+  const penalty =
+    (first.inversionLocked ? lockedPenalty : 0) + (second.inversionLocked ? lockedPenalty : 0);
   return avgVc - avgPm25 * SMOG_THRESHOLDS.pmWindowWeight - penalty;
 }
 
@@ -155,7 +161,10 @@ function formatWindowBlock(hours, bestStart) {
   const avgPm25 = nonNeg((first.pm25 + second.pm25) / 2);
   const avgUsAqi = Math.round((first.usAqi + second.usAqi) / 2);
   const isCleanPm25 = avgPm25 <= SMOG_THRESHOLDS.cleanWindowPm25Max;
-  const unblocked = !first.inversionLocked && !second.inversionLocked && avgUsAqi <= SMOG_THRESHOLDS.safeWindowAqiMax;
+  const unblocked =
+    !first.inversionLocked &&
+    !second.inversionLocked &&
+    avgUsAqi <= SMOG_THRESHOLDS.safeWindowAqiMax;
   const isWindowSafe = unblocked || (isCleanPm25 && avgUsAqi <= SMOG_THRESHOLDS.cleanWindowAqiMax);
 
   let reason = `Peak boundary-layer mixing (${avgVc} m²/s) lowers smog stagnation.`;
@@ -194,7 +203,8 @@ export function findBestVentilationWindow(enrichedHourly) {
       avgPm25: 0,
       avgUsAqi: 0,
       isWindowSafe: false,
-      reason: 'Insufficient hourly atmospheric data; verify local conditions before opening windows.',
+      reason:
+        'Insufficient hourly atmospheric data; verify local conditions before opening windows.',
     };
   }
   let bestScore = -Infinity;
@@ -217,12 +227,17 @@ export function findBestVentilationWindow(enrichedHourly) {
  */
 function buildCurrentTelemetryBlock(cur, firstHour) {
   const pm25 = nonNeg(cur.pm25);
-  const usAqi = cur.usAqi > 0
-    ? Math.min(SMOG_THRESHOLDS.maxAqi, Math.round(cur.usAqi))
-    : calculateUsAqiFromPm25(pm25);
+  const usAqi =
+    cur.usAqi > 0
+      ? Math.min(SMOG_THRESHOLDS.maxAqi, Math.round(cur.usAqi))
+      : calculateUsAqiFromPm25(pm25);
   const pblHeightM = Math.max(
     SMOG_THRESHOLDS.minPblMeters,
-    Math.round(Number(cur.pblHeightM) || firstHour?.pblHeightM || INVERSION_THRESHOLDS.defaultFallbackPblMeters),
+    Math.round(
+      Number(cur.pblHeightM) ||
+        firstHour?.pblHeightM ||
+        INVERSION_THRESHOLDS.defaultFallbackPblMeters,
+    ),
   );
   const windSpeedMs = nonNeg(cur.windSpeedMs);
   const ventilationCoeff = computeVentilationCoefficient(pblHeightM, windSpeedMs);
@@ -244,7 +259,9 @@ function buildCurrentTelemetryBlock(cur, firstHour) {
     pblHeightM,
     ventilationCoeff,
     inversionLocked,
-    inversionStatusLabel: inversionLocked ? 'Inversion Lock Active (Poor Dispersion)' : 'Active Atmospheric Mixing',
+    inversionStatusLabel: inversionLocked
+      ? 'Inversion Lock Active (Poor Dispersion)'
+      : 'Active Atmospheric Mixing',
     categoryKey: category.key,
     categoryLabel: category.label,
     categoryAdvice: category.advice,

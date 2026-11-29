@@ -1,61 +1,137 @@
-# BreatheSafe Urban AI — Urban Smog & Lifestyle Impact Assistant
+# BreatheSafe Urban AI
 
-**Live Application:** [https://breathesafeurbanai.vercel.app/](https://breathesafeurbanai.vercel.app/)
+> Deterministic winter smog telemetry, Planetary Boundary Layer (PBL) ventilation physics, and Google Gemini family protection coaching.
 
-A zero-dependency ES2022 Vanilla JavaScript and pure CSS3 application built for **Hack2Skill & Google for Developers PromptWars Virtual — Challenge 06**, helping families and communities navigate severe winter smog with live Open-Meteo atmospheric inversion modeling, deterministic indoor exposure calculations, and grounded Google Gemini guidance.
+**Live App:** <https://breathesafeurbanai.vercel.app/>
 
 ---
 
 ## Chosen Vertical
 
-- **Challenge Track:** PromptWars Virtual — Challenge 06: **Urban Air Quality Assistant** (**BreatheSafe Urban AI**).
-- **Target Persona:** Everyday urban families and vulnerable households—including young children (`<12`), elderly adults (`65+`), asthma/respiratory patients, pregnant mothers, and daily outdoor commuters—navigating severe winter temperature inversions and urban air pollution.
+**PromptWars Virtual — Challenge 06: Urban Air Quality Assistant**
+
+Urban families — especially children under 12, older adults, expectant mothers, and asthma or respiratory patients — face severe winter inversion trapping in South Asian and metropolitan airsheds where surface AQI spikes even when afternoon mixing temporarily opens safer windows. **BreatheSafe Urban AI** translates live meteorological dispersion physics and household habits into clear, actionable guidance without requiring logins, heavy frameworks, or persistent tracking.
 
 ---
 
 ## Approach and Logic
 
-- **Separation of Concerns (Deterministic Physics First, GenAI Second):**
-  - All atmospheric and health calculations run deterministically in JavaScript (`src/smog-engine.js` and `src/impact-engine.js`) **before** invoking Google Gemini (`gemini-3.5-flash-lite` primary, `gemini-3.8-flash` and `gemini-3.6-flash` fallback).
-  - Computes US EPA AQI & India CPCB NAQI breakpoints, Planetary Boundary Layer (PBL) ceiling height, Atmospheric Ventilation Coefficient (`VC = PBL Height × Wind Speed`), Winter Temperature Inversion Lock states, indoor PM2.5 infiltration, Berkeley Earth cigarette-equivalents avoided, and weekly `CO2` / `PM2.5` emissions prevented.
-  - Gemini receives the verified numerical JSON strictly to explain, personalize across household vulnerabilities and budget tiers, translate (English, Hindi, Marathi, Bengali, Tamil), and answer follow-up questions—never hallucinating math or safety thresholds.
-  - Includes an automatic deterministic grounded fallback whenever no API key is configured or offline conditions occur.
-- **Engineering Standards:**
-  - **Zero External Dependencies:** Pure ES2022 native modules and CSS3 (`< 500 KB` total repository footprint).
-  - **Security-First Architecture (`src/security.js`, `api/gemini.js`, `vercel.json`):** Zero `.innerHTML` usage (`createSafeElement` + `textContent` + `DocumentFragment`), C0/C1 control-character sanitization, prototype-pollution-safe JSON parsing, Open-Meteo hostname/coordinate SSRF bounds, strict Content Security Policy + HTTP security headers, server-side `GEMINI_API_KEY` proxy (`/api/gemini` with `415` validation, `< 20 KB` payload cap, `25s` `AbortController` timeout, `Cache-Control: no-store`), and an optional collapsed memory-only BYOK drawer in the header (never stored in browser storage or cookies).
-  - **Performance & Accessibility:** `O(1)` parent event delegation (`src/ui-events.js`), bounded `Map` memoization caches, single-pass loops, `contain` isolation, WCAG 2.1 AA contrast, semantic landmarks, WAI-ARIA keyboard-navigable tabs, `aria-live="polite"` announcements, Web Speech API **"Read Advisory Aloud"**, and 29 automated tests (`npm test`) paired with static lint enforcement (`npm run lint`).
+- **Separation of Concerns (Deterministic Physics First, GenAI Second):** Every pollutant conversion, 2024 US EPA AQI breakpoint (`0–325.4+ µg/m³`) and India CPCB NAQI score, Planetary Boundary Layer (`PBL`) fallback height, Atmospheric Ventilation Coefficient (`VC = PBL Height × Wind Speed`), winter inversion lock diagnosis (`PBL < 400m` or `VC < 6000 m²/s`), indoor PM2.5 infiltration estimate, cigarette-equivalent burden (`22 µg/m³ = 1 cig/day`), and weekly CO2/PM2.5 reduction is computed deterministically in ES2022 modules **before** invoking Google Gemini (`gemini-3.5-flash-lite` primary with `gemini-3.8-flash` and `gemini-3.6-flash` fallbacks).
+- **Grounded Generation:** Gemini strictly explains, localizes (`English`, `Hindi`, `Marathi`, `Bengali`, `Tamil`), and formats verified JSON numbers into family timelines, budget-filtered indoor hacks, and shareable WhatsApp alerts. When live Gemini is unavailable or times out (`9s` request budget inside a `30s` Vercel serverless duration), deterministic baseline engines immediately serve verified numerical plans.
+- **Zero-Runtime-Dependency Engineering:** Built purely with modular Vanilla ES2022 (`< 300` lines/module, cyclomatic complexity `< 8`), strict DOM APIs (`textContent` and `createSafeElement` / `createSafeSVG` — never `innerHTML`), and volatile in-memory state (`0` runtime packages; `prettier` and `typescript` in `devDependencies` strictly for code formatting and `checkJs` verification).
 
 ---
 
-## How the Solution Works
+## Features
 
-1. **Live Telemetry Ingestion (`src/weather-api.js`):**
-   - Users search any urban city/district or select a winter-smog preset corridor (Delhi, Bhopal, Gurugram, Kolkata, Mumbai, Bengaluru, Lahore, Beijing).
-   - Fetches real-time geocoding, pollutant readings (`PM2.5`, `PM10`, `NO2`, `O3`, `CO`, `US AQI`), and 24-hour ECMWF boundary-layer forecasts (`boundary_layer_height` with diurnal PBL estimation fallback) from Open-Meteo with zero mock data.
-2. **Inversion Defense & Safe Ventilation Window (`src/smog-engine.js`):**
-   - Evaluates `VC = PBL Height × Wind Speed` across 24 hourly slots, flags active Winter Temperature Inversion Locks (`PBL < 400 m` or `VC < 6000 m²/s`), and highlights the optimal 2-hour cross-ventilation window (clearly distinguishing clean ambient air `<= 25 µg/m³` from elevated smog blocks).
-3. **Household Profiler & Direct Choice Impact Simulator (`src/impact-engine.js`):**
-   - Users select vulnerable household members, commute mode, daily distance, cooking source, home defense, budget tier, and advisory language, then toggle low-emission habit swaps to see real-time indoor PM2.5 before/after (`µg/m³`), daily lung exposure saved (`µg/day`), cigarette-equivalents avoided, and weekly `kg CO2` / `mg PM2.5` prevented.
-4. **Gemini Synthesis Studio & Ask BreatheSafe Coach (`src/ai.js`, `api/gemini.js`):**
-   - Generates a structured daily routine timeline, 3-tier budget indoor air hacks (`Free ₹0`, `Low-Cost DIY`, `Smart Upgrade`), impact breakdowns, a 1-click **Family WhatsApp Alert Card**, audio readout, and fast Q&A via `/api/gemini` grounded in live telemetry.
+- **Live Telemetry & Winter Inversion Detector:** Real-time Open-Meteo Air Quality (`PM2.5`, `PM10`, `NO2`, `O3`, `CO`, US AQI) paired with meteorological `boundary_layer_height`, `wind_speed_10m`, India NAQI conversion, and optimal 2-hour cross-ventilation window detection across a 24-hour accessible timeline.
+- **Race-Safe City Search & Combobox:** WAI-ARIA `combobox` autocomplete across Open-Meteo Geocoding with sequence IDs + `AbortController` cancellation, keyboard navigation (`ArrowDown`/`ArrowUp`/`Enter`/`Escape`), zero layout shift overlays, and force-refresh cache bypass.
+- **Household Exposure & Impact Simulator:** Live calculator modeling vulnerable groups, daily commute mode/distance, cooking fuel/exhaust, indoor defense tier (`None`, `Wet-Mop & Seal`, `DIY Corsi-Rosenthal`, `HEPA`), budget filter (`₹0 Free`, `Low-Cost DIY`, `All`), daily µg lung dose saved, and weekly tailpipe/cooking CO2 & PM2.5 prevented.
+- **Gemini Synthesis Studio & Coach Q&A:** 4-tab keyboard-navigable workspace (`Daily Routine`, `Indoor Air Hacks`, `Impact Breakdown`, `WhatsApp Alert Card`), bilingual Web Speech readout, one-click WhatsApp alert copy, session JSON export, and token-capped interactive Q&A (`280` output tokens).
 
-### Local Verification
+---
 
-```bash
-# Run all 29 automated unit & security tests
-npm test
+## Architecture
 
-# Run static security, CSP, import-resolution, line-count, and complexity checks
-npm run lint
+```mermaid
+flowchart LR
+  U["Browser UI (ES2022, Zero Deps)"] -->|HTTPS Allowlist| OM["Open-Meteo Weather & Air Quality APIs"]
+  U -->|Deterministic State| PHY["Smog & Impact Engines (Aqi / PBL / VC / Dose)"]
+  PHY -->|verified_data JSON| PX["Vercel Edge-Hardened Proxy (/api/gemini)"]
+  U -->|Optional In-Memory BYOK| GEM["Google Gemini REST API"]
+  PX -->|Server Prompt + Origin/Rate Check| GEM
+  GEM -->|Grounded JSON / Coach Reply| U
 ```
 
-Preview locally with any static HTTP server (or `vercel dev` with `GEMINI_API_KEY` configured, or via the header's optional memory-only BYOK drawer).
+### Repository Structure
+
+```text
+breathesafe-urban-ai/
+├── index.html                  # Accessible single-page semantic shell & ARIA tabs/combobox
+├── styles.css                  # Light atmospheric typography, layout, & print stylesheet
+├── app.js                      # Application entry & delegated handler wiring
+├── api/
+│   └── gemini.js               # Hardened serverless Gemini relay (403/413/415/429/504)
+├── src/
+│   ├── ai.js                   # Client AI orchestrator & in-memory BYOK session closure
+│   ├── ai-grounding.js         # Markdown fence stripping, verified_data builder & fallbacks
+│   ├── app-actions.js          # Sequence-guarded telemetry loading & synthesis actions
+│   ├── app-state.js            # Initial state, race-safe city search & telemetry controllers
+│   ├── config.js               # Frozen thresholds, timeouts (9s) & shared JSDoc typedefs
+│   ├── constants.js            # EPA 2024 / CPCB AQI breakpoints, presets & re-exports
+│   ├── simulator-catalog.js    # Frozen home defense tiers, languages, hacks & simulator choices
+│   ├── impact-engine.js        # Indoor PM2.5 infiltration, lung dose & emission calculator
+│   ├── proxy-policy.js         # Origin allowlist, Sec-Fetch-Site, server prompts & rate limiter
+│   ├── security.js             # safeJSONParse, URL/API-key validation & safe DOM/SVG builders
+│   ├── smog-engine.js          # AQI interpolation, VC physics, inversion & window solver
+│   ├── storage.js              # Volatile memory-only snapshot store (secret-stripped export)
+│   ├── ui-accessibility.js     # Polite live announcements, tab/combobox keys & Web Speech
+│   ├── ui-events.js            # DOM ref caching, delegated listeners & Coach lock
+│   ├── ui-renderers.js         # Telemetry KPIs, timeline bars, suggestions & simulator cards
+│   ├── ui-studio-renderer.js   # Studio tab cards, WhatsApp fragments & impact metrics banners
+│   ├── weather-api.js          # Open-Meteo geocoding & telemetry fetcher with forceRefresh
+│   └── weather-normalize.js    # Strict null/blank coordinate guards & diurnal PBL fallback
+├── scripts/
+│   └── lint.js                 # Custom static security, CSP, line-cap & complexity verifier
+├── tests/
+│   ├── api-security.test.js    # Origin, rate-limit, header, grounding & proxy tests
+│   ├── core-features.test.js   # Impact, BYOK, storage, ARIA, SSRF & race-guard tests
+│   ├── dom-mock.js             # Full browser & weather fetch mock harness
+│   ├── engines.test.js         # EPA 2024 bounds, strict null guards, caching & forceRefresh
+│   ├── helpers.js              # Lightweight Node DOM & response test utilities
+│   └── ui-dom.test.js          # Renderer focus retention, events & initApp integration tests
+├── test.js                     # Non-aborting TAP test runner (41 automated tests)
+├── types/
+│   └── globals.d.ts            # Minimal ambient Node declarations for tsc checkJs
+├── .github/workflows/ci.yml    # GitHub Actions pipeline running npm ci && npm run verify
+├── jsconfig.json               # TypeScript checkJs verification config
+├── vercel.json                 # CSP, HSTS, X-Frame-Options & 30s function duration rules
+├── .prettierrc.json            # Code formatting rules
+├── .env.example                # Server environment template (GEMINI_API_KEY)
+└── robots.txt                  # Crawler rules disallowing /api/
+```
 
 ---
 
-## Assumptions Made
+## Security
 
-- **Cigarette-Equivalence Baseline:** Uses Berkeley Earth's empirical equivalence (`22 µg/m³` PM2.5 ≈ `1` cigarette/day) to communicate daily inhalation risk intuitively to families.
-- **Green-Buffer Commute Reduction:** Incorporates CityAirQ field findings showing that choosing routes behind a 5-meter vegetative buffer can reduce pedestrian particulate exposure by up to 3x and corridor CO2 impact by ~35%.
-- **Spatial Grid Resolution & Indoor Modeling:** Open-Meteo pollutant and ECMWF PBL values represent city/neighborhood-scale atmospheric grids (~km resolution) rather than hyper-local room sensors; indoor PM2.5 reductions reflect peer-reviewed infiltration and filtration ranges for wet-mopping, draft-sealing, kitchen exhaust, DIY Corsi-Rosenthal box fans, and HEPA purifiers.
-- **Phase 2 Roadmap:** Background mobile push alerts (PWA Service Worker + Web Push VAPID + scheduled inversion cron jobs) are intentionally scoped for V2 so V1 stays stateless, zero-dependency, and privacy-first; V1 bridges community sharing today via the 1-click **Family WhatsApp Alert Card**.
+- **Strict CSP & Transport Headers (`vercel.json`):** Enforces `default-src 'self'`, `script-src 'self'`, `frame-ancestors 'none'`, `Strict-Transport-Security` (`max-age=63072000; includeSubDomains; preload`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy`.
+- **Hardened `/api/gemini` Proxy (`api/gemini.js`, `src/proxy-policy.js`):**
+  - Enforces server-owned `SERVER_SYSTEM_PROMPTS` by mode (`advisory` / `coach`), ignoring client-supplied `systemInstruction` overrides.
+  - Validates `Origin` against production, Vercel preview, and localhost allowlists alongside `Sec-Fetch-Site: cross-site` blocking (`403`).
+  - Caps request bodies below `20 KB` (`413`), requires `application/json` (`415`), redacts keys from error messages, and applies a bounded sliding-window per-IP rate limiter (`20` req/`60s`, returning `429` with `Retry-After` and `X-RateLimit-Remaining`). Because Vercel serverless workers are stateless across cold starts, this in-memory limiter is best-effort per warm function instance.
+- **No Persistent Client Secrets & SSRF Guards:** Optional BYOK API keys reside strictly in volatile module memory (`src/ai.js`) — never `localStorage`, `sessionStorage`, or cookies. All weather URLs are restricted to HTTPS Open-Meteo allowlisted hosts with strict `null`/blank coordinate rejection.
+
+---
+
+## Testing
+
+Run the full CI verification pipeline locally (requires Node.js `>= 20`):
+
+```bash
+npm install
+npm run verify
+```
+
+`npm run verify` sequentially enforces:
+
+1. `npm run format:check` — Prettier code style compliance across `.js`, `.css`, `.html`, `.json`, `.yml`, and `.md`.
+2. `npm run lint` — Custom static analyzer enforcing module size limits, cyclomatic complexity `< 8`, zero `.innerHTML`/`eval`/storage usage, and security headers in `vercel.json`.
+3. `npm run typecheck` — TypeScript static checking (`tsc -p jsconfig.json`) across browser modules, serverless handler, and tests.
+4. `npm test` — Executes `node test.js` (`41` automated unit and integration tests covering security, smog physics, weather normalization, impact caching, proxy hardening, and DOM bootstrap).
+
+---
+
+## Environment
+
+Configure server-side AI proxy access in `.env` locally or in Vercel Project Settings:
+
+```env
+GEMINI_API_KEY=your_google_ai_studio_api_key
+```
+
+If `GEMINI_API_KEY` is omitted, users can either inspect grounded deterministic plans immediately or supply a volatile session-only BYOK key via the optional header drawer.
+
+---
+
+> **Disclaimer:** Air quality scores, planetary boundary layer dispersion estimates, lung PM2.5 burden comparisons, and lifestyle simulations are informational environmental estimates only and do not constitute medical diagnosis or clinical advice. Consult a physician for respiratory or health conditions.

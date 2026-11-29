@@ -5,13 +5,13 @@ import {
 } from './ai-grounding.js';
 import { API_CONFIG, SMOG_THRESHOLDS } from './config.js';
 import { GEMINI_API_BASE, GEMINI_MODEL_PRIORITY } from './constants.js';
+import { SERVER_SYSTEM_PROMPTS } from './proxy-policy.js';
 import { safeJSONParse, sanitizeInput, validateApiKey } from './security.js';
 
 export { buildDeterministicFallbackAdvisory, buildVerifiedContext };
 
 const FATAL_STATUSES = new Set(API_CONFIG.fatalHttpStatuses);
-const ADVISORY_SYSTEM_PROMPT = 'You are BreatheSafe Urban AI. Use ONLY exact numbers from verified_data JSON; never invent calculations. Reply in the requested language as strict JSON with keys: headline, routineTimeline (4 objects: phase, window, action, why), indoorHacks (tier, title, steps, impact matching budgetTier), sustainableImpactBreakdown (habit, directImpact, familyBenefit), whatsappSummary (plain text).';
-const COACH_SYSTEM_PROMPT = 'You are BreatheSafe Coach. Answer concisely in 2-4 sentences using ONLY verified_data numbers in the requested language, prioritizing vulnerable family members.';
+const TIMEOUT_SEC = Math.round(API_CONFIG.aiTimeoutMs / 1000);
 
 /** Private in-memory session key closure; never persisted to browser storage or cookies. */
 let sessionApiKey = '';
@@ -25,13 +25,25 @@ export function setSessionApiKey(rawKey) {
   const cleaned = sanitizeInput(rawKey, 120);
   if (!cleaned) {
     sessionApiKey = '';
-    return { ok: true, active: false, message: 'In-memory session key cleared; using server proxy if available.' };
+    return {
+      ok: true,
+      active: false,
+      message: 'In-memory session key cleared; using server proxy if available.',
+    };
   }
   if (!validateApiKey(cleaned)) {
-    return { ok: false, active: sessionApiKey.length > 0, message: 'Invalid Gemini key format (20-100 alphanumeric, _ or - chars).' };
+    return {
+      ok: false,
+      active: sessionApiKey.length > 0,
+      message: 'Invalid Gemini key format (20-100 alphanumeric, _ or - chars).',
+    };
   }
   sessionApiKey = cleaned;
-  return { ok: true, active: true, message: 'BYOK key active in memory for this tab session only.' };
+  return {
+    ok: true,
+    active: true,
+    message: 'BYOK key active in memory for this tab session only.',
+  };
 }
 
 /**
@@ -93,7 +105,10 @@ async function postJsonWithTimeout(url, headers, body, fetchImpl, externalSignal
       error: json?.error?.message || json?.error,
     };
   } catch (err) {
-    const errMsg = err?.name === 'AbortError' ? 'Gemini request timed out.' : 'Gemini endpoint unreachable.';
+    const errMsg =
+      err?.name === 'AbortError'
+        ? `Gemini request timed out after ${TIMEOUT_SEC}s.`
+        : 'Gemini endpoint unreachable.';
     return { ok: false, status: 502, text: '', error: errMsg };
   } finally {
     clearTimeout(timer);
@@ -111,20 +126,39 @@ async function postJsonWithTimeout(url, headers, body, fetchImpl, externalSignal
 async function executeGeminiRequest(requestBody, fetchImpl = fetch, opts = {}) {
   const { mode, signal } = opts;
   if (!sessionApiKey) {
-    const proxyBody = mode ? { ...requestBody, mode } : requestBody;
+    const proxyBody = {
+      contents: requestBody.contents,
+      generationConfig: requestBody.generationConfig,
+      mode: mode === 'advisory' ? 'advisory' : 'coach',
+    };
     const proxyRes = await postJsonWithTimeout('/api/gemini', {}, proxyBody, fetchImpl, signal);
     if (proxyRes.ok && proxyRes.text) {
       return { ok: true, model: proxyRes.model || GEMINI_MODEL_PRIORITY[0], text: proxyRes.text };
     }
-    return { ok: false, error: sanitizeInput(proxyRes.error || `Proxy HTTP ${proxyRes.status}`, 200) };
+    return {
+      ok: false,
+      error: sanitizeInput(proxyRes.error || `Proxy HTTP ${proxyRes.status}`, 200),
+    };
   }
+  const byokBody = {
+    systemInstruction: {
+      parts: [{ text: SERVER_SYSTEM_PROMPTS[mode === 'advisory' ? 'advisory' : 'coach'] }],
+    },
+    ...requestBody,
+  };
   let lastError = 'Gemini request failed.';
   for (const model of GEMINI_MODEL_PRIORITY) {
     if (signal?.aborted) {
       return { ok: false, error: 'Gemini request cancelled.' };
     }
     const url = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`;
-    const res = await postJsonWithTimeout(url, { 'x-goog-api-key': sessionApiKey }, requestBody, fetchImpl, signal);
+    const res = await postJsonWithTimeout(
+      url,
+      { 'x-goog-api-key': sessionApiKey },
+      byokBody,
+      fetchImpl,
+      signal,
+    );
     if (res.ok && res.text) {
       return { ok: true, model, text: res.text };
     }
@@ -147,7 +181,6 @@ async function executeGeminiRequest(requestBody, fetchImpl = fetch, opts = {}) {
 export async function generateLiveAdvisory(airAnalysis, impact, profile, fetchImpl = fetch) {
   const verified = buildVerifiedContext(airAnalysis, impact, profile);
   const requestBody = {
-    systemInstruction: { parts: [{ text: ADVISORY_SYSTEM_PROMPT }] },
     contents: [{ role: 'user', parts: [{ text: `verified_data: ${JSON.stringify(verified)}` }] }],
     generationConfig: {
       temperature: API_CONFIG.advisoryTemp,
@@ -155,17 +188,20 @@ export async function generateLiveAdvisory(airAnalysis, impact, profile, fetchIm
       responseMimeType: 'application/json',
     },
   };
-  const res = await executeGeminiRequest(requestBody, fetchImpl);
+  const res = await executeGeminiRequest(requestBody, fetchImpl, { mode: 'advisory' });
   const fallback = buildDeterministicFallbackAdvisory(airAnalysis, impact, profile);
   if (!res.ok) {
     return buildDeterministicFallbackAdvisory(airAnalysis, impact, profile, res.error);
   }
   const structured = parseLiveAdvisoryResponse(res.text, res.model, fallback);
-  return structured || buildDeterministicFallbackAdvisory(
-    airAnalysis,
-    impact,
-    profile,
-    'Gemini returned non-JSON; showing deterministic baseline.',
+  return (
+    structured ||
+    buildDeterministicFallbackAdvisory(
+      airAnalysis,
+      impact,
+      profile,
+      'Gemini returned non-JSON; showing deterministic baseline.',
+    )
   );
 }
 
@@ -179,7 +215,14 @@ export async function generateLiveAdvisory(airAnalysis, impact, profile, fetchIm
  * @param {AbortSignal} [signal] Optional request abort signal.
  * @returns {Promise<{answer: string, isLiveAi: boolean, modelUsed: string}>} Grounded answer.
  */
-export async function askBreatheSafeCoach(rawQuestion, airAnalysis, impact, profile, fetchImpl = fetch, signal = undefined) {
+export async function askBreatheSafeCoach(
+  rawQuestion,
+  airAnalysis,
+  impact,
+  profile,
+  fetchImpl = fetch,
+  signal = undefined,
+) {
   const question = sanitizeInput(rawQuestion, 320);
   if (!question) {
     return {
@@ -190,8 +233,12 @@ export async function askBreatheSafeCoach(rawQuestion, airAnalysis, impact, prof
   }
   const verified = buildVerifiedContext(airAnalysis, impact, profile);
   const requestBody = {
-    systemInstruction: { parts: [{ text: COACH_SYSTEM_PROMPT }] },
-    contents: [{ role: 'user', parts: [{ text: `verified_data: ${JSON.stringify(verified)}\nquestion: ${question}` }] }],
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: `verified_data: ${JSON.stringify(verified)}\nquestion: ${question}` }],
+      },
+    ],
     generationConfig: {
       temperature: API_CONFIG.coachTemp,
       maxOutputTokens: API_CONFIG.coachMaxTokens,
@@ -202,8 +249,12 @@ export async function askBreatheSafeCoach(rawQuestion, airAnalysis, impact, prof
   if (res.ok && res.text) {
     return { answer: sanitizeInput(res.text, 1200), isLiveAi: true, modelUsed: res.model };
   }
-  const cur = airAnalysis?.current || {};
-  const win = airAnalysis?.bestWindow || {};
+  const cur = /** @type {Partial<import('./config.js').CurrentTelemetry>} */ (
+    airAnalysis?.current || {}
+  );
+  const win = /** @type {Partial<import('./config.js').VentilationWindow>} */ (
+    airAnalysis?.bestWindow || {}
+  );
   const start = win.startLabel || SMOG_THRESHOLDS.fallbackWindowStart;
   const end = win.endLabel || SMOG_THRESHOLDS.fallbackWindowEnd;
   return {

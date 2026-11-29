@@ -5,9 +5,10 @@ import {
   commitFragment,
   ICON_PATHS,
   renderAdvisoryStudio,
+  renderImpactResults,
 } from './ui-studio-renderer.js';
 
-export { renderAdvisoryStudio };
+export { renderAdvisoryStudio, renderImpactResults };
 
 /**
  * Updates an atmospheric status banner element safely using SVG icon and copy nodes.
@@ -43,12 +44,14 @@ export function renderPresetCities(container, activeCityName) {
   const activeLower = String(activeCityName || '').toLowerCase();
   for (const city of PRESET_CITIES) {
     const isActive = city.name.toLowerCase() === activeLower;
-    fragment.appendChild(createSafeElement('button', {
-      className: isActive ? 'preset-pill is-active' : 'preset-pill',
-      text: city.name,
-      attrs: { type: 'button', 'aria-pressed': isActive ? 'true' : 'false' },
-      dataset: { cityId: city.id },
-    }));
+    fragment.appendChild(
+      createSafeElement('button', {
+        className: isActive ? 'preset-pill is-active' : 'preset-pill',
+        text: city.name,
+        attrs: { type: 'button', 'aria-pressed': isActive ? 'true' : 'false' },
+        dataset: { cityId: city.id },
+      }),
+    );
   }
   commitFragment(container, fragment);
 }
@@ -66,24 +69,32 @@ export function renderCitySuggestions(container, cities, showEmpty = false, inpu
   for (let i = 0; i < cities.length; i += 1) {
     const city = cities[i];
     const subtitle = [city.admin1, city.country].filter(Boolean).join(', ');
-    fragment.appendChild(createSafeElement('li', { attrs: { role: 'none' } }, [
-      createSafeElement('button', {
-        id: `city-option-${i}`,
-        className: 'suggestion-btn',
-        attrs: { type: 'button', role: 'option', 'aria-selected': 'false' },
-        dataset: { suggestionIndex: String(i) },
-      }, [
-        createSafeElement('span', { className: 'suggestion-name', text: city.name }),
-        createSafeElement('span', { className: 'suggestion-meta', text: subtitle }),
+    fragment.appendChild(
+      createSafeElement('li', { attrs: { role: 'none' } }, [
+        createSafeElement(
+          'button',
+          {
+            id: `city-option-${i}`,
+            className: 'suggestion-btn',
+            attrs: { type: 'button', role: 'option', 'aria-selected': 'false', tabindex: '-1' },
+            dataset: { suggestionIndex: String(i) },
+          },
+          [
+            createSafeElement('span', { className: 'suggestion-name', text: city.name }),
+            createSafeElement('span', { className: 'suggestion-meta', text: subtitle }),
+          ],
+        ),
       ]),
-    ]));
+    );
   }
   if (cities.length === 0 && showEmpty) {
-    fragment.appendChild(createSafeElement('li', {
-      className: 'suggestion-empty',
-      attrs: { role: 'none' },
-      text: 'No matching cities found. Try another spelling or select a preset city.',
-    }));
+    fragment.appendChild(
+      createSafeElement('li', {
+        className: 'suggestion-empty',
+        attrs: { role: 'none' },
+        text: 'No matching cities found. Try another spelling or select a preset city.',
+      }),
+    );
   }
   const isHidden = cities.length === 0 && !showEmpty;
   if (container) {
@@ -107,10 +118,13 @@ export function renderAtmosphericTelemetry(refs, analysis) {
   const win = analysis.bestWindow;
   if (refs.cityHeading) {
     const region = [analysis.city.admin1, analysis.city.country].filter(Boolean).join(', ');
-    refs.cityHeading.textContent = region ? `${analysis.city.name} — ${region}` : analysis.city.name;
+    refs.cityHeading.textContent = region
+      ? `${analysis.city.name} — ${region}`
+      : analysis.city.name;
   }
   if (refs.updatedBadge) {
-    const blhTag = analysis.pblSource === 'open-meteo-blh' ? 'Open-Meteo BLH' : 'Modeled BLH Fallback';
+    const blhTag =
+      analysis.pblSource === 'open-meteo-blh' ? 'Open-Meteo BLH' : 'Modeled BLH Fallback';
     refs.updatedBadge.textContent = `${cur.tempC}°C · ${cur.humidityPct}% RH · ${blhTag}`;
   }
   const kpiFragment = document.createDocumentFragment();
@@ -120,14 +134,32 @@ export function renderAtmosphericTelemetry(refs, analysis) {
     buildKpiCard('PM2.5', `${cur.pm25} µg/m³`, `PM10: ${cur.pm10} · NO2: ${cur.no2}`),
     buildKpiCard('PBL Ceiling', `${cur.pblHeightM} m`, 'Mixing Layer Height'),
     buildKpiCard('Wind Speed', `${cur.windSpeedMs} m/s`, `${cur.windSpeedKmh} km/h at 10m`),
-    buildKpiCard('Ventilation Coeff', `${cur.ventilationCoeff} m²/s`, cur.inversionLocked ? 'Stagnant (<6000)' : 'Dispersing'),
+    buildKpiCard(
+      'Ventilation Coeff',
+      `${cur.ventilationCoeff} m²/s`,
+      cur.inversionLocked ? 'Stagnant (<6000)' : 'Dispersing',
+    ),
   );
   commitFragment(refs.kpisContainer, kpiFragment);
   const invClass = cur.inversionLocked ? 'status-banner is-locked' : 'status-banner is-clear';
-  updateStatusBanner(refs.inversionBanner, invClass, ICON_PATHS.wind, cur.inversionStatusLabel, cur.categoryAdvice);
-  const winPrefix = win.isWindowSafe ? 'Best Safe Ventilation Window' : 'Least-Stagnant Window (Filter On)';
+  updateStatusBanner(
+    refs.inversionBanner,
+    invClass,
+    ICON_PATHS.wind,
+    cur.inversionStatusLabel,
+    cur.categoryAdvice,
+  );
+  const winPrefix = win.isWindowSafe
+    ? 'Best Safe Ventilation Window'
+    : 'Least-Stagnant Window (Filter On)';
   const winTitle = `${winPrefix}: ${win.startLabel} – ${win.endLabel}`;
-  updateStatusBanner(refs.safeWindowCard, 'status-banner is-window', ICON_PATHS.clock, winTitle, `${win.reason} Avg VC ${win.avgVc} m²/s · Avg AQI ${win.avgUsAqi}.`);
+  updateStatusBanner(
+    refs.safeWindowCard,
+    'status-banner is-window',
+    ICON_PATHS.clock,
+    winTitle,
+    `${win.reason} Avg VC ${win.avgVc} m²/s · Avg AQI ${win.avgUsAqi}.`,
+  );
 }
 
 /**
@@ -156,7 +188,12 @@ export function renderHourlyTimeline(timelineEl, summaryEl, analysis) {
   const fragment = document.createDocumentFragment();
   const hours = analysis.hourly || [];
   if (hours.length === 0) {
-    fragment.appendChild(createSafeElement('p', { className: 'timeline-empty', text: 'Hourly dispersion forecast unavailable for this station.' }));
+    fragment.appendChild(
+      createSafeElement('p', {
+        className: 'timeline-empty',
+        text: 'Hourly dispersion forecast unavailable for this station.',
+      }),
+    );
     commitFragment(timelineEl, fragment);
     if (summaryEl) {
       summaryEl.textContent = 'Hourly forecast unavailable.';
@@ -169,14 +206,23 @@ export function renderHourlyTimeline(timelineEl, summaryEl, analysis) {
     const h = hours[i];
     const bar = createSafeElement('div', { className: `hour-bar-fill tone-${h.categoryKey}` });
     bar.style.transform = `scaleY(${Math.max(0.12, Math.min(1, h.usAqi / maxAqi)).toFixed(3)})`;
-    fragment.appendChild(createSafeElement('div', {
-      className: i === startIndex || i === endIndex ? 'hour-slot is-best-window' : 'hour-slot',
-      attrs: { tabindex: '0', 'aria-label': `${h.label}: US AQI ${h.usAqi}, PM2.5 ${h.pm25} µg/m³, VC ${h.ventilationCoeff} m²/s` },
-    }, [
-      createSafeElement('span', { className: 'hour-aqi mono', text: String(h.usAqi) }),
-      createSafeElement('div', { className: 'hour-bar-track' }, [bar]),
-      createSafeElement('span', { className: 'hour-label mono', text: h.label.slice(0, 2) }),
-    ]));
+    fragment.appendChild(
+      createSafeElement(
+        'div',
+        {
+          className: i === startIndex || i === endIndex ? 'hour-slot is-best-window' : 'hour-slot',
+          attrs: {
+            tabindex: '0',
+            'aria-label': `${h.label}: US AQI ${h.usAqi}, PM2.5 ${h.pm25} µg/m³, VC ${h.ventilationCoeff} m²/s`,
+          },
+        },
+        [
+          createSafeElement('span', { className: 'hour-aqi mono', text: String(h.usAqi) }),
+          createSafeElement('div', { className: 'hour-bar-track' }, [bar]),
+          createSafeElement('span', { className: 'hour-label mono', text: h.label.slice(0, 2) }),
+        ],
+      ),
+    );
   }
   commitFragment(timelineEl, fragment);
   if (summaryEl) {
@@ -191,6 +237,10 @@ export function renderHourlyTimeline(timelineEl, summaryEl, analysis) {
  * @returns {void}
  */
 export function renderSimulatorChoices(container, selectedSet) {
+  const activeId =
+    typeof document !== 'undefined' && container?.contains(document.activeElement)
+      ? document.activeElement.id
+      : '';
   const fragment = document.createDocumentFragment();
   for (const choice of SIMULATOR_CHOICES) {
     const checked = selectedSet.has(choice.id);
@@ -201,41 +251,32 @@ export function renderSimulatorChoices(container, selectedSet) {
       attrs: { type: 'checkbox', checked },
       dataset: { choiceId: choice.id },
     });
-    fragment.appendChild(createSafeElement('label', {
-      className: checked ? 'choice-card is-checked' : 'choice-card',
-      attrs: { for: inputId },
-    }, [
-      checkbox,
-      createSafeElement('div', { className: 'choice-body' }, [
-        createSafeElement('div', { className: 'choice-head' }, [
-          createSafeElement('strong', { text: choice.title }),
-          createSafeElement('span', { className: 'tier-pill', text: choice.tier === 'free' ? 'Free ₹0' : 'Low-Cost DIY' }),
-        ]),
-        createSafeElement('p', { text: choice.summary }),
-      ]),
-    ]));
+    fragment.appendChild(
+      createSafeElement(
+        'label',
+        {
+          className: checked ? 'choice-card is-checked' : 'choice-card',
+          attrs: { for: inputId },
+        },
+        [
+          checkbox,
+          createSafeElement('div', { className: 'choice-body' }, [
+            createSafeElement('div', { className: 'choice-head' }, [
+              createSafeElement('strong', { text: choice.title }),
+              createSafeElement('span', {
+                className: 'tier-pill',
+                text: choice.tier === 'free' ? 'Free ₹0' : 'Low-Cost DIY',
+              }),
+            ]),
+            createSafeElement('p', { text: choice.summary }),
+          ]),
+        ],
+      ),
+    );
   }
-  commitFragment(container, fragment);
-}
-
-/**
- * Renders real-time direct choice impact banner and health explanations.
- * @param {HTMLElement|null} bannerEl Impact metrics banner container.
- * @param {HTMLElement|null} notesEl Health explanation list container.
- * @param {import('./config.js').ImpactMetrics} impact Deterministic impact simulation result.
- * @returns {void}
- */
-export function renderImpactResults(bannerEl, notesEl, impact) {
-  const bannerFrag = document.createDocumentFragment();
-  bannerFrag.append(
-    buildKpiCard('Est. Indoor PM2.5', `${impact.indoorPm25Before} -> ${impact.indoorPm25After} µg/m³`, `-${impact.indoorReductionPct}% indoor burden`, 'tone-impact'),
-    buildKpiCard('Daily Lung Dose Saved', `${impact.dailyLungExposureSavedUg} µg/day`, `${impact.cigaretteEquivalentsAvoided} cig-eq avoided (22 µg/m³ = 1 cig)`, 'tone-impact'),
-    buildKpiCard('Weekly Emissions Prevented', `${impact.weeklyCo2SavedKg} kg CO2`, `${impact.weeklyPm25SavedMg} mg tailpipe/cooking PM2.5 prevented`, 'tone-impact'),
-  );
-  commitFragment(bannerEl, bannerFrag);
-  const notesFrag = document.createDocumentFragment();
-  for (const note of impact.directHealthExplanation) {
-    notesFrag.appendChild(createSafeElement('li', { text: note }));
-  }
-  commitFragment(notesEl, notesFrag);
+  commitFragment(container, fragment, () => {
+    if (activeId && typeof document !== 'undefined') {
+      document.getElementById(activeId)?.focus({ preventScroll: true });
+    }
+  });
 }

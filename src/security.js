@@ -1,6 +1,15 @@
 const BLOCKED_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const BLOCKED_ATTR_NAMES = new Set(['innerhtml', 'outerhtml', 'style', 'srcdoc', 'formaction']);
-const BLOCKED_TAG_NAMES = new Set(['script', 'iframe', 'object', 'embed', 'style', 'base', 'meta', 'link']);
+const BLOCKED_TAG_NAMES = new Set([
+  'script',
+  'iframe',
+  'object',
+  'embed',
+  'style',
+  'base',
+  'meta',
+  'link',
+]);
 const URL_ATTR_NAMES = new Set(['href', 'src', 'xlink:href']);
 const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F-\u009F]/g;
 const SAFE_TAG_REGEX = /^[a-z][a-z0-9-]*$/;
@@ -9,7 +18,12 @@ const API_KEY_REGEX = /^[A-Za-z0-9_-]{20,100}$/;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const HTML_ESCAPE_MAP = Object.freeze({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '/': '&#x2F;',
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+  '/': '&#x2F;',
 });
 
 /**
@@ -31,7 +45,10 @@ export function sanitizeInput(value, maxLength = 500) {
   if (value === null || value === undefined) {
     return '';
   }
-  const normalized = String(value).replace(/[\r\n\t]+/g, ' ').replace(CONTROL_CHAR_REGEX, '').trim();
+  const normalized = String(value)
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(CONTROL_CHAR_REGEX, '')
+    .trim();
   const limit = Number.isFinite(maxLength) && maxLength > 0 ? Math.floor(maxLength) : 500;
   return normalized.slice(0, limit);
 }
@@ -68,7 +85,9 @@ export function safeJSONParse(rawText, fallback = null) {
     return fallback;
   }
   try {
-    const parsed = JSON.parse(rawText, (key, val) => (BLOCKED_JSON_KEYS.has(key) ? undefined : val));
+    const parsed = JSON.parse(rawText, (key, val) =>
+      BLOCKED_JSON_KEYS.has(key) ? undefined : val,
+    );
     return stripDangerousKeys(parsed);
   } catch {
     return fallback;
@@ -133,7 +152,7 @@ function canAssignAttribute(lowerName, rawVal) {
 
 /**
  * Applies safe attributes onto an element, rejecting inline handlers or unsafe URLs.
- * @param {HTMLElement} el Target element.
+ * @param {Element} el Target element.
  * @param {Object<string, string|number|boolean>} attrs Attribute dictionary.
  * @returns {void}
  */
@@ -182,7 +201,8 @@ function appendChildSafe(parent, child) {
  */
 export function createSafeElement(tag, options = {}, children = []) {
   const safeTag = String(tag || 'div').toLowerCase();
-  const validTag = SAFE_TAG_REGEX.test(safeTag) && !BLOCKED_TAG_NAMES.has(safeTag) ? safeTag : 'div';
+  const validTag =
+    SAFE_TAG_REGEX.test(safeTag) && !BLOCKED_TAG_NAMES.has(safeTag) ? safeTag : 'div';
   const el = document.createElement(validTag);
   if (options.className) {
     el.className = options.className;
@@ -215,8 +235,14 @@ export function createSafeElement(tag, options = {}, children = []) {
 export function createSafeSVG(viewBox, pathData, className = 'icon') {
   const svg = document.createElementNS(SVG_NS, 'svg');
   applySafeAttributes(svg, {
-    viewBox, class: className, 'aria-hidden': 'true', fill: 'none',
-    stroke: 'currentColor', 'stroke-width': '1.85', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+    viewBox,
+    class: className,
+    'aria-hidden': 'true',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.85',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
   });
   for (const d of pathData) {
     const path = document.createElementNS(SVG_NS, 'path');

@@ -1,11 +1,32 @@
 {
   "name": "breathesafe-urban-ai",
   "version": "1.0.0",
+  "private": true,
   "description": "BreatheSafe Urban AI — Urban Smog & Lifestyle Impact Assistant for families navigating severe winter smog.",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rprishabh/breathesafe-urban-ai.git"
+  },
+  "homepage": "https://breathesafeurbanai.vercel.app/",
+  "bugs": {
+    "url": "https://github.com/rprishabh/breathesafe-urban-ai/issues"
+  },
+  "author": "Rishabh Pandey",
   "scripts": {
     "test": "node test.js",
-    "lint": "node scripts/lint.js"
+    "lint": "node scripts/lint.js",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -p jsconfig.json",
+    "verify": "npm run format:check && npm run lint && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "prettier": "^3.3.3",
+    "typescript": "^5.6.2"
   },
   "keywords": [
     "air-quality",

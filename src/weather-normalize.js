@@ -5,12 +5,15 @@ import { sanitizeInput } from './security.js';
 const ALLOWED_OPEN_METEO_HOSTS = new Set(API_CONFIG.allowedOpenMeteoHosts);
 
 /**
- * Returns a finite numeric value or a safe fallback default.
+ * Returns a finite numeric value or a safe fallback default (rejecting null, undefined, and empty strings).
  * @param {*} raw Candidate numeric value.
- * @param {number} fallback Default value when input is non-finite.
+ * @param {number} fallback Default value when input is absent or non-finite.
  * @returns {number} Finite number.
  */
 function numOr(raw, fallback) {
+  if (raw === null || raw === undefined || raw === '') {
+    return fallback;
+  }
   const n = Number(raw);
   return Number.isFinite(n) ? n : fallback;
 }
@@ -32,14 +35,29 @@ export function validateOpenMeteoUrl(rawUrl) {
 }
 
 /**
+ * Converts a coordinate candidate strictly, rejecting null, undefined, boolean, or blank strings.
+ * @param {*} raw Candidate coordinate value.
+ * @returns {number} Parsed number or NaN if invalid.
+ */
+function parseStrictCoord(raw) {
+  if (raw === null || raw === undefined || typeof raw === 'boolean') {
+    return Number.NaN;
+  }
+  if (typeof raw === 'string' && raw.trim() === '') {
+    return Number.NaN;
+  }
+  return Number(raw);
+}
+
+/**
  * Validates and clamps geographic coordinates to Earth bounds (`[-90, 90]`, `[-180, 180]`).
  * @param {*} rawLat Candidate latitude.
  * @param {*} rawLon Candidate longitude.
  * @returns {{lat: number, lon: number}} Validated rounded coordinates.
  */
 export function validateCoordinates(rawLat, rawLon) {
-  const lat = Number(rawLat);
-  const lon = Number(rawLon);
+  const lat = parseStrictCoord(rawLat);
+  const lon = parseStrictCoord(rawLon);
   const validLat = Number.isFinite(lat) && lat >= -90 && lat <= 90;
   const validLon = Number.isFinite(lon) && lon >= -180 && lon <= 180;
   if (!validLat || !validLon) {
@@ -65,10 +83,17 @@ export function estimateFallbackPbl(isoTime, windSpeedMs, humidityPct) {
     diurnalBase = WEATHER_DEFAULTS.diurnalTransitionPbl;
   }
   const safeWind = Math.max(0, numOr(windSpeedMs, WEATHER_DEFAULTS.defaultWindMs));
-  const windBonus = Math.min(WEATHER_DEFAULTS.windPblMaxBonus, safeWind * WEATHER_DEFAULTS.windPblMultiplier);
+  const windBonus = Math.min(
+    WEATHER_DEFAULTS.windPblMaxBonus,
+    safeWind * WEATHER_DEFAULTS.windPblMultiplier,
+  );
   const humidity = numOr(humidityPct, WEATHER_DEFAULTS.defaultHumidityPct);
-  const humidityPenalty = humidity > WEATHER_DEFAULTS.humidityThreshold ? WEATHER_DEFAULTS.humidityPenalty : 0;
-  return Math.max(WEATHER_DEFAULTS.minPblFloor, Math.round(diurnalBase + windBonus - humidityPenalty));
+  const humidityPenalty =
+    humidity > WEATHER_DEFAULTS.humidityThreshold ? WEATHER_DEFAULTS.humidityPenalty : 0;
+  return Math.max(
+    WEATHER_DEFAULTS.minPblFloor,
+    Math.round(diurnalBase + windBonus - humidityPenalty),
+  );
 }
 
 /**
@@ -120,7 +145,10 @@ function findStartHourIndex(times, currentIso) {
 function mapHourRecord(i, aqHourly, wxHourly, pblSupported) {
   const iso = String(aqHourly.time[i] || '');
   const windSpeedMs = numOr(wxHourly.wind_speed_10m?.[i], WEATHER_DEFAULTS.defaultWindMs);
-  const humidityPct = numOr(wxHourly.relative_humidity_2m?.[i], WEATHER_DEFAULTS.defaultHumidityPct);
+  const humidityPct = numOr(
+    wxHourly.relative_humidity_2m?.[i],
+    WEATHER_DEFAULTS.defaultHumidityPct,
+  );
   const rawBlh = wxHourly.boundary_layer_height?.[i];
   const hasBlh = pblSupported && typeof rawBlh === 'number';
   const pblHeightM = hasBlh
@@ -178,8 +206,14 @@ export function buildCurrentSnapshot(aqCurrent, wxCurrent, firstHour = {}) {
     o3: numOr(aqCurrent.ozone, numOr(firstHour.o3, 0)),
     co: numOr(aqCurrent.carbon_monoxide, numOr(firstHour.co, 0)),
     tempC: numOr(wxCurrent.temperature_2m, numOr(firstHour.tempC, WEATHER_DEFAULTS.defaultTempC)),
-    humidityPct: numOr(wxCurrent.relative_humidity_2m, numOr(firstHour.humidityPct, WEATHER_DEFAULTS.defaultHumidityPct)),
-    windSpeedMs: numOr(wxCurrent.wind_speed_10m, numOr(firstHour.windSpeedMs, WEATHER_DEFAULTS.defaultWindMs)),
+    humidityPct: numOr(
+      wxCurrent.relative_humidity_2m,
+      numOr(firstHour.humidityPct, WEATHER_DEFAULTS.defaultHumidityPct),
+    ),
+    windSpeedMs: numOr(
+      wxCurrent.wind_speed_10m,
+      numOr(firstHour.windSpeedMs, WEATHER_DEFAULTS.defaultWindMs),
+    ),
     pblHeightM: numOr(firstHour.pblHeightM, INVERSION_THRESHOLDS.defaultFallbackPblMeters),
   };
 }

@@ -14,14 +14,18 @@ export function announcePolite(announcerEl, message) {
     return;
   }
   announcerEl.textContent = '';
-  requestAnimationFrame(() => {
-    announcerEl.textContent = message;
-  });
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      announcerEl.textContent = message;
+    });
+    return;
+  }
+  announcerEl.textContent = message;
 }
 
 /**
  * Updates panel visibility and selection attributes for a single tab node.
- * @param {HTMLElement} tab Tab element.
+ * @param {Element} tab Tab element.
  * @param {boolean} isSelected Whether tab is active.
  * @returns {void}
  */
@@ -37,8 +41,8 @@ function syncTabPanelState(tab, isSelected) {
 
 /**
  * Activates a WAI-ARIA tab and displays its matching tabpanel cleanly.
- * @param {HTMLElement} tablistEl Parent `[role="tablist"]` container.
- * @param {HTMLElement} targetTab Tab button to activate.
+ * @param {Element} tablistEl Parent `[role="tablist"]` container.
+ * @param {Element} targetTab Tab button to activate.
  * @param {boolean} [moveFocus=false] Whether to move keyboard focus to targetTab.
  * @returns {string} Activated panel ID.
  */
@@ -50,7 +54,7 @@ export function activateAriaTab(tablistEl, targetTab, moveFocus = false) {
     syncTabPanelState(tab, tab === targetTab);
   }
   if (moveFocus) {
-    targetTab.focus();
+    /** @type {HTMLElement} */ (targetTab).focus();
   }
   return targetTab.getAttribute('aria-controls') || '';
 }
@@ -82,7 +86,8 @@ export function getNextTabIndex(currentIndex, totalTabs, key) {
  * @returns {void}
  */
 export function handleTablistKeydown(event, tablistEl) {
-  const target = event.target?.closest?.('[role="tab"]');
+  const eventTarget = /** @type {Element|null} */ (event.target || null);
+  const target = eventTarget?.closest?.('[role="tab"]');
   if (!target || !tablistEl) {
     return;
   }
@@ -176,7 +181,8 @@ export function handleComboboxKeydown(event, inputEl, listboxEl, onPick, onCance
   }
   if (event.key === 'Enter' && currentIndex >= 0) {
     event.preventDefault();
-    onPick(Number(options[currentIndex].dataset.suggestionIndex));
+    const picked = /** @type {HTMLElement} */ (options[currentIndex]);
+    onPick(Number(picked.dataset?.suggestionIndex));
     return;
   }
   const nextIndex = getNextOptionIndex(currentIndex, options.length, event.key);
@@ -211,7 +217,10 @@ export function stopSpeechReadout(buttonEl) {
  * @returns {boolean} True if speech started, false if stopped or unsupported.
  */
 export function toggleAdvisorySpeech(text, languageCode, buttonEl, announcerEl) {
-  const hasSpeech = typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+  const hasSpeech =
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    typeof SpeechSynthesisUtterance !== 'undefined';
   if (!hasSpeech) {
     announcePolite(announcerEl, 'Web Speech synthesis is not supported in this browser.');
     return false;

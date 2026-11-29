@@ -12,7 +12,11 @@ export function createInitialAppState() {
     airAnalysis: null,
     impact: null,
     advisory: null,
-    selectedChoices: new Set(['safe_window_ventilation', 'wet_mop_no_incense', 'metro_carpool_commute']),
+    selectedChoices: new Set([
+      'safe_window_ventilation',
+      'wet_mop_no_incense',
+      'metro_carpool_commute',
+    ]),
     profile: {
       vulnerabilities: ['children', 'elderly'],
       commuteMode: 'solo_car',
@@ -67,7 +71,9 @@ export function persistMemorySnapshot(state) {
  * @returns {import('./config.js').HouseholdProfile} Updated household profile.
  */
 export function readProfileFromDom(refs) {
-  const checkedBoxes = refs.profileForm ? refs.profileForm.querySelectorAll('input[name="vulnerability"]:checked') : [];
+  const checkedBoxes = refs.profileForm
+    ? refs.profileForm.querySelectorAll('input[name="vulnerability"]:checked')
+    : [];
   const vulnerabilities = [];
   for (const box of checkedBoxes) {
     vulnerabilities.push(box.value);
@@ -90,7 +96,11 @@ export function readProfileFromDom(refs) {
  */
 export function stripQueryString() {
   if (typeof window !== 'undefined' && window.location?.search) {
-    window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+    window.history.replaceState(
+      {},
+      document.title,
+      window.location.pathname + window.location.hash,
+    );
   }
 }
 
@@ -139,4 +149,22 @@ export function createCitySearchManager(opts) {
   };
 
   return { search, invalidate };
+}
+
+/**
+ * Creates a sequence-guarded telemetry controller that aborts superseded city fetches.
+ * @returns {{begin: Function, isLatest: Function}} Telemetry sequence guard.
+ */
+export function createTelemetryController() {
+  let latestSeq = 0;
+  let activeController = null;
+
+  const begin = () => {
+    latestSeq += 1;
+    activeController?.abort();
+    activeController = new AbortController();
+    return { seq: latestSeq, signal: activeController.signal };
+  };
+
+  return { begin, isLatest: (seq) => seq === latestSeq };
 }

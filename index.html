@@ -1,251 +1,500 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="BreatheSafe Urban AI helps families navigate winter smog and urban air pollution with live inversion detection, deterministic exposure modeling, and Gemini AI guidance.">
-  <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta name="theme-color" content="#F5F7F4">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://geocoding-api.open-meteo.com https://air-quality-api.open-meteo.com https://api.open-meteo.com https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self'">
-  <title>BreatheSafe Urban AI — Urban Smog &amp; Lifestyle Impact Assistant</title>
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&display=optional">
-  <link rel="stylesheet" href="./styles.css">
-</head>
-<body>
-  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="BreatheSafe Urban AI helps families navigate winter smog and urban air pollution with live inversion detection, deterministic exposure modeling, and Gemini AI guidance."
+    />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="theme-color" content="#F5F7F4" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://geocoding-api.open-meteo.com https://air-quality-api.open-meteo.com https://api.open-meteo.com https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
+    <title>BreatheSafe Urban AI — Urban Smog &amp; Lifestyle Impact Assistant</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&display=optional"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
 
-  <header class="site-header">
-    <div class="header-inner">
-      <div class="brand-block">
-        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" fill="none">
-          <rect x="2" y="2" width="28" height="28" rx="8" stroke="currentColor" stroke-width="2.2"/>
-          <path d="M8 14h10a3 3 0 1 0-3-3M8 19h13a2.5 2.5 0 1 1-2.5 2.5M8 23h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-        </svg>
-        <div>
-          <span class="brand-title">BreatheSafe Urban AI</span>
-          <span class="brand-sub">Winter Smog &amp; Household Exposure Studio</span>
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand-block">
+          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" fill="none">
+            <rect
+              x="2"
+              y="2"
+              width="28"
+              height="28"
+              rx="8"
+              stroke="currentColor"
+              stroke-width="2.2"
+            />
+            <path
+              d="M8 14h10a3 3 0 1 0-3-3M8 19h13a2.5 2.5 0 1 1-2.5 2.5M8 23h7"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+          <div>
+            <span class="brand-title">BreatheSafe Urban AI</span>
+            <span class="brand-sub">Winter Smog &amp; Household Exposure Studio</span>
+          </div>
+        </div>
+
+        <nav class="header-nav" aria-label="Primary sections">
+          <a href="#smog-telemetry">Live Smog</a>
+          <a href="#household-simulator">Impact Simulator</a>
+          <a href="#ai-studio">Gemini Coach</a>
+        </nav>
+
+        <div class="header-ai-tools">
+          <span id="byok-status" class="byok-status" aria-live="polite"
+            >● Live Gemini Proxy Ready</span
+          >
+          <details class="byok-drawer">
+            <summary>API Key (Optional)</summary>
+            <form id="byok-form" class="byok-form" autocomplete="off">
+              <label for="byok-key-input" class="byok-label"
+                >Optional Personal Gemini Key (BYOK)</label
+              >
+              <p id="byok-help" class="byok-help">
+                Built-in server AI already works with no key. Paste your own Google AI Studio key
+                only to run on your quota (stored in tab memory only).
+              </p>
+              <div class="byok-controls">
+                <input
+                  id="byok-key-input"
+                  name="byokKey"
+                  type="password"
+                  inputmode="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Paste Gemini key (AIza…)"
+                  aria-describedby="byok-help byok-status"
+                />
+                <button type="submit" id="byok-submit-btn" class="btn btn-secondary btn-sm">
+                  Use Key
+                </button>
+                <button type="button" id="byok-clear-btn" class="btn btn-ghost btn-sm">
+                  Clear
+                </button>
+              </div>
+            </form>
+          </details>
         </div>
       </div>
+    </header>
 
-      <nav class="header-nav" aria-label="Primary sections">
-        <a href="#smog-telemetry">Live Smog</a>
-        <a href="#household-simulator">Impact Simulator</a>
-        <a href="#ai-studio">Gemini Coach</a>
-      </nav>
+    <main id="main-content" class="workspace">
+      <div id="live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
-      <div class="header-ai-tools">
-        <span id="byok-status" class="byok-status" aria-live="polite">● Live Gemini Proxy Ready</span>
-        <details class="byok-drawer">
-          <summary>API Key (Optional)</summary>
-          <form id="byok-form" class="byok-form" autocomplete="off">
-            <label for="byok-key-input" class="byok-label">Optional Personal Gemini Key (BYOK)</label>
-            <p id="byok-help" class="byok-help">Built-in server AI already works with no key. Paste your own Google AI Studio key only to run on your quota (stored in tab memory only).</p>
-            <div class="byok-controls">
-              <input id="byok-key-input" name="byokKey" type="password" inputmode="text" autocomplete="off" spellcheck="false" placeholder="Paste Gemini key (AIza…)" aria-describedby="byok-help byok-status">
-              <button type="submit" id="byok-submit-btn" class="btn btn-secondary btn-sm">Use Key</button>
-              <button type="button" id="byok-clear-btn" class="btn btn-ghost btn-sm">Clear</button>
+      <section id="smog-telemetry" class="hero-grid" aria-labelledby="hero-heading">
+        <div class="hero-command panel">
+          <h1 id="hero-heading">Navigate severe winter smog with verified air telemetry.</h1>
+          <p class="hero-lead">
+            Combine live Open-Meteo pollutant readings, Planetary Boundary Layer ceiling math, and
+            household habits to protect vulnerable family members.
+          </p>
+
+          <form id="city-search-form" class="search-form" role="search">
+            <label for="city-search-input">Search your city or urban district</label>
+            <div class="search-row">
+              <input
+                id="city-search-input"
+                name="citySearch"
+                type="text"
+                inputmode="search"
+                enterkeyhint="search"
+                role="combobox"
+                placeholder="Search city (e.g., Delhi, Bhopal, Lahore)…"
+                autocomplete="off"
+                spellcheck="false"
+                aria-haspopup="listbox"
+                aria-autocomplete="list"
+                aria-expanded="false"
+                aria-controls="city-suggestions"
+              />
+              <button type="submit" class="btn btn-primary">Load Air Data</button>
+            </div>
+            <ul
+              id="city-suggestions"
+              class="suggestions-list"
+              role="listbox"
+              aria-label="Matching cities"
+              hidden
+            ></ul>
+          </form>
+
+          <div class="preset-block">
+            <span class="field-caption">Quick-select winter smog corridors</span>
+            <div
+              id="preset-cities"
+              class="preset-grid"
+              role="group"
+              aria-label="Winter smog preset cities"
+            ></div>
+          </div>
+        </div>
+
+        <div class="telemetry-panel panel">
+          <div class="panel-header">
+            <div>
+              <h2 id="telemetry-city">Loading city telemetry…</h2>
+              <p id="telemetry-updated" class="muted-caption mono">Connecting to Open-Meteo…</p>
+            </div>
+            <div class="panel-actions">
+              <button type="button" id="refresh-weather-btn" class="btn btn-secondary btn-sm">
+                Refresh
+              </button>
+              <button type="button" id="export-report-btn" class="btn btn-ghost btn-sm">
+                Export JSON
+              </button>
+            </div>
+          </div>
+
+          <div id="telemetry-kpis" class="kpi-grid" aria-live="polite"></div>
+          <div id="inversion-banner" class="status-banner" aria-live="polite"></div>
+          <div id="safe-window-card" class="status-banner is-window"></div>
+
+          <div class="timeline-block">
+            <div class="timeline-header">
+              <h3>24-Hour Dispersion &amp; US AQI Outlook</h3>
+              <p id="timeline-summary" class="muted-caption"></p>
+            </div>
+            <div
+              id="hourly-timeline"
+              class="hourly-timeline"
+              role="region"
+              aria-label="24-hour AQI forecast bars"
+            ></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="household-simulator" class="bento-grid" aria-labelledby="simulator-heading">
+        <div class="profile-panel panel">
+          <h2 id="simulator-heading">Household &amp; Lifestyle Profile</h2>
+          <p class="muted-caption">
+            Tailor indoor infiltration, lung dose, and low-emission alternatives to your family.
+          </p>
+
+          <form id="profile-form" class="profile-form">
+            <fieldset class="vuln-fieldset">
+              <legend>Vulnerable Household Members</legend>
+              <div class="vuln-grid">
+                <label class="check-pill" for="vuln-children"
+                  ><input
+                    id="vuln-children"
+                    type="checkbox"
+                    name="vulnerability"
+                    value="children"
+                    checked
+                  />
+                  Children (&lt;12)</label
+                >
+                <label class="check-pill" for="vuln-elderly"
+                  ><input
+                    id="vuln-elderly"
+                    type="checkbox"
+                    name="vulnerability"
+                    value="elderly"
+                    checked
+                  />
+                  Elderly (65+)</label
+                >
+                <label class="check-pill" for="vuln-asthma"
+                  ><input id="vuln-asthma" type="checkbox" name="vulnerability" value="asthma" />
+                  Asthma / Respiratory</label
+                >
+                <label class="check-pill" for="vuln-pregnant"
+                  ><input
+                    id="vuln-pregnant"
+                    type="checkbox"
+                    name="vulnerability"
+                    value="pregnant"
+                  />
+                  Pregnant</label
+                >
+                <label class="check-pill" for="vuln-commuter"
+                  ><input
+                    id="vuln-commuter"
+                    type="checkbox"
+                    name="vulnerability"
+                    value="commuter"
+                  />
+                  Daily Outdoor Commuter</label
+                >
+              </div>
+            </fieldset>
+
+            <div class="form-grid">
+              <div class="field-group">
+                <label for="commute-mode">Primary Commute Mode</label>
+                <select id="commute-mode">
+                  <option value="solo_car" selected>Solo Car</option>
+                  <option value="two_wheeler">Two-Wheeler</option>
+                  <option value="metro_bus">Metro / Bus</option>
+                  <option value="walk_cycle">Walk / Cycle</option>
+                </select>
+              </div>
+
+              <div class="field-group">
+                <label for="daily-km"
+                  >Daily Round-Trip: <strong id="daily-km-val" class="mono">12</strong> km</label
+                >
+                <input
+                  id="daily-km"
+                  type="range"
+                  min="2"
+                  max="60"
+                  step="1"
+                  value="12"
+                  aria-valuetext="12 kilometers"
+                />
+              </div>
+
+              <div class="field-group">
+                <label for="cooking-source">Cooking &amp; Indoor Source</label>
+                <select id="cooking-source">
+                  <option value="induction">Induction / Electric</option>
+                  <option value="lpg_exhaust" selected>LPG + Exhaust Fan</option>
+                  <option value="lpg_no_exhaust">LPG No Exhaust</option>
+                  <option value="solid_incense">Solid Fuel / Frequent Incense</option>
+                </select>
+              </div>
+
+              <div class="field-group">
+                <label for="home-defense">Current Home Air Defense</label>
+                <select id="home-defense">
+                  <option value="none">None / Open Windows</option>
+                  <option value="wet_seal" selected>Wet-Mop &amp; Draft-Seal</option>
+                  <option value="corsi_rosenthal">DIY Corsi-Rosenthal Box Fan</option>
+                  <option value="hepa">HEPA Purifier</option>
+                </select>
+              </div>
+
+              <div class="field-group">
+                <label for="budget-tier">Budget Preference</label>
+                <select id="budget-tier">
+                  <option value="free">₹0 Free Only</option>
+                  <option value="diy">Low-Cost DIY</option>
+                  <option value="all" selected>All Options</option>
+                </select>
+              </div>
+
+              <div class="field-group">
+                <label for="language-select">Advisory Language</label>
+                <select id="language-select">
+                  <option value="en" lang="en" selected>English</option>
+                  <option value="hi" lang="hi">Hindi (हिन्दी)</option>
+                  <option value="mr" lang="mr">Marathi (मराठी)</option>
+                  <option value="bn" lang="bn">Bengali (বাংলা)</option>
+                  <option value="ta" lang="ta">Tamil (தமிழ்)</option>
+                </select>
+              </div>
             </div>
           </form>
-        </details>
-      </div>
-    </div>
-  </header>
-
-  <main id="main-content" class="workspace">
-    <div id="live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-
-    <section id="smog-telemetry" class="hero-grid" aria-labelledby="hero-heading">
-      <div class="hero-command panel">
-        <h1 id="hero-heading">Navigate severe winter smog with verified air telemetry.</h1>
-        <p class="hero-lead">Combine live Open-Meteo pollutant readings, Planetary Boundary Layer ceiling math, and household habits to protect vulnerable family members.</p>
-
-        <form id="city-search-form" class="search-form" role="search">
-          <label for="city-search-input">Search your city or urban district</label>
-          <div class="search-row">
-            <input id="city-search-input" name="citySearch" type="search" role="combobox" placeholder="Search city (e.g., Delhi, Bhopal, Lahore)…" autocomplete="off" spellcheck="false" aria-haspopup="listbox" aria-autocomplete="list" aria-expanded="false" aria-controls="city-suggestions">
-            <button type="submit" class="btn btn-primary">Load Air Data</button>
-          </div>
-          <ul id="city-suggestions" class="suggestions-list" role="listbox" aria-label="Matching cities" hidden></ul>
-        </form>
-
-        <div class="preset-block">
-          <span class="field-caption">Quick-select winter smog corridors</span>
-          <div id="preset-cities" class="preset-grid" role="group" aria-label="Winter smog preset cities"></div>
         </div>
-      </div>
 
-      <div class="telemetry-panel panel">
-        <div class="panel-header">
+        <div class="simulator-panel panel">
+          <div class="panel-header">
+            <div>
+              <h2>Direct Choice Impact Simulator</h2>
+              <p class="muted-caption">
+                Toggle daily habits to measure real-time indoor PM2.5, lung dose, and weekly
+                emissions prevented.
+              </p>
+            </div>
+          </div>
+
+          <div id="impact-metrics-banner" class="impact-banner" aria-live="polite"></div>
+          <ul id="impact-health-notes" class="health-notes"></ul>
+          <div
+            id="simulator-choices"
+            class="choices-grid"
+            role="group"
+            aria-label="Sustainable and protective habit toggles"
+          ></div>
+        </div>
+      </section>
+
+      <section id="ai-studio" class="studio-section panel" aria-labelledby="studio-heading">
+        <div class="studio-header">
           <div>
-            <h2 id="telemetry-city">Loading city telemetry…</h2>
-            <p id="telemetry-updated" class="muted-caption mono">Connecting to Open-Meteo…</p>
+            <span id="ai-status-badge" class="ai-badge is-fallback" aria-live="polite"
+              >Deterministic Baseline</span
+            >
+            <h2 id="studio-heading">Gemini Synthesis Studio &amp; Family Coach</h2>
+            <p id="ai-status-note" class="muted-caption"></p>
           </div>
           <div class="panel-actions">
-            <button type="button" id="refresh-weather-btn" class="btn btn-secondary btn-sm">Refresh</button>
-            <button type="button" id="export-report-btn" class="btn btn-ghost btn-sm">Export JSON</button>
+            <button
+              type="button"
+              id="read-aloud-btn"
+              class="btn btn-secondary"
+              aria-pressed="false"
+            >
+              Read Advisory Aloud
+            </button>
+            <button type="button" id="generate-ai-btn" class="btn btn-primary">
+              Generate Personalized Plan
+            </button>
           </div>
         </div>
 
-        <div id="telemetry-kpis" class="kpi-grid" aria-live="polite"></div>
-        <div id="inversion-banner" class="status-banner" aria-live="polite"></div>
-        <div id="safe-window-card" class="status-banner is-window"></div>
+        <div class="studio-layout">
+          <div class="studio-tabs-area">
+            <div id="ai-tablist" class="tablist" role="tablist" aria-label="Advisory output views">
+              <button
+                type="button"
+                id="tab-routine"
+                class="tab-btn"
+                role="tab"
+                aria-selected="true"
+                aria-controls="panel-routine"
+                tabindex="0"
+              >
+                Daily Routine
+              </button>
+              <button
+                type="button"
+                id="tab-hacks"
+                class="tab-btn"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-hacks"
+                tabindex="-1"
+              >
+                Indoor Air Hacks
+              </button>
+              <button
+                type="button"
+                id="tab-impact"
+                class="tab-btn"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-impact"
+                tabindex="-1"
+              >
+                Impact Breakdown
+              </button>
+              <button
+                type="button"
+                id="tab-whatsapp"
+                class="tab-btn"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-whatsapp"
+                tabindex="-1"
+              >
+                Family WhatsApp Card
+              </button>
+            </div>
 
-        <div class="timeline-block">
-          <div class="timeline-header">
-            <h3>24-Hour Dispersion &amp; US AQI Outlook</h3>
-            <p id="timeline-summary" class="muted-caption"></p>
+            <div
+              id="panel-routine"
+              class="tabpanel"
+              role="tabpanel"
+              aria-labelledby="tab-routine"
+              tabindex="0"
+            ></div>
+            <div
+              id="panel-hacks"
+              class="tabpanel"
+              role="tabpanel"
+              aria-labelledby="tab-hacks"
+              tabindex="0"
+              hidden
+            ></div>
+            <div
+              id="panel-impact"
+              class="tabpanel"
+              role="tabpanel"
+              aria-labelledby="tab-impact"
+              tabindex="0"
+              hidden
+            ></div>
+            <div
+              id="panel-whatsapp"
+              class="tabpanel"
+              role="tabpanel"
+              aria-labelledby="tab-whatsapp"
+              tabindex="0"
+              hidden
+            ></div>
           </div>
-          <div id="hourly-timeline" class="hourly-timeline" role="region" aria-label="24-hour AQI forecast bars"></div>
+
+          <aside class="coach-box" aria-labelledby="coach-heading">
+            <h3 id="coach-heading">Ask BreatheSafe Coach</h3>
+            <p class="muted-caption">
+              Ask location-grounded questions using your live AQI and inversion ceiling.
+            </p>
+            <div id="coach-prompts" class="prompt-chips">
+              <button
+                type="button"
+                class="chip-btn"
+                data-prompt="Can my 7-year-old play cricket outdoors at 4 PM today?"
+              >
+                Outdoor play at 4 PM?
+              </button>
+              <button
+                type="button"
+                class="chip-btn"
+                data-prompt="How should I ventilate while cooking dinner tonight?"
+              >
+                Dinner ventilation?
+              </button>
+              <button
+                type="button"
+                class="chip-btn"
+                data-prompt="Is an N95 mask needed for a morning scooter commute?"
+              >
+                Morning scooter mask?
+              </button>
+            </div>
+            <form id="coach-form" class="coach-form">
+              <label for="coach-question">Your question</label>
+              <input
+                id="coach-question"
+                name="coachQuestion"
+                type="text"
+                maxlength="320"
+                autocomplete="off"
+                placeholder="e.g., Can my 7-year-old play cricket at 4 PM today?…"
+              />
+              <button type="submit" id="ask-coach-btn" class="btn btn-primary">Ask Coach</button>
+            </form>
+            <div id="coach-response" class="coach-response" aria-live="polite">
+              <p class="muted-caption">
+                Responses stay strictly grounded in your city's verified AQI, PBL height, and family
+                profile.
+              </p>
+            </div>
+          </aside>
         </div>
-      </div>
-    </section>
+      </section>
+    </main>
 
-    <section id="household-simulator" class="bento-grid" aria-labelledby="simulator-heading">
-      <div class="profile-panel panel">
-        <h2 id="simulator-heading">Household &amp; Lifestyle Profile</h2>
-        <p class="muted-caption">Tailor indoor infiltration, lung dose, and low-emission alternatives to your family.</p>
+    <footer class="site-footer">
+      <p>
+        BreatheSafe Urban AI · Live atmospheric data via Open-Meteo Air Quality &amp; Forecast APIs
+        · Cigarette equivalence based on Berkeley Earth (22 µg/m³ PM2.5 = 1 cig/day) · GenAI
+        synthesis via Google Gemini. Outputs are modeled environmental estimates for general
+        household guidance and not medical advice.
+      </p>
+    </footer>
 
-        <form id="profile-form" class="profile-form">
-          <fieldset class="vuln-fieldset">
-            <legend>Vulnerable Household Members</legend>
-            <div class="vuln-grid">
-              <label class="check-pill" for="vuln-children"><input id="vuln-children" type="checkbox" name="vulnerability" value="children" checked> Children (&lt;12)</label>
-              <label class="check-pill" for="vuln-elderly"><input id="vuln-elderly" type="checkbox" name="vulnerability" value="elderly" checked> Elderly (65+)</label>
-              <label class="check-pill" for="vuln-asthma"><input id="vuln-asthma" type="checkbox" name="vulnerability" value="asthma"> Asthma / Respiratory</label>
-              <label class="check-pill" for="vuln-pregnant"><input id="vuln-pregnant" type="checkbox" name="vulnerability" value="pregnant"> Pregnant</label>
-              <label class="check-pill" for="vuln-commuter"><input id="vuln-commuter" type="checkbox" name="vulnerability" value="commuter"> Daily Outdoor Commuter</label>
-            </div>
-          </fieldset>
-
-          <div class="form-grid">
-            <div class="field-group">
-              <label for="commute-mode">Primary Commute Mode</label>
-              <select id="commute-mode">
-                <option value="solo_car" selected>Solo Car</option>
-                <option value="two_wheeler">Two-Wheeler</option>
-                <option value="metro_bus">Metro / Bus</option>
-                <option value="walk_cycle">Walk / Cycle</option>
-              </select>
-            </div>
-
-            <div class="field-group">
-              <label for="daily-km">Daily Round-Trip: <strong id="daily-km-val" class="mono">12</strong> km</label>
-              <input id="daily-km" type="range" min="2" max="60" step="1" value="12">
-            </div>
-
-            <div class="field-group">
-              <label for="cooking-source">Cooking &amp; Indoor Source</label>
-              <select id="cooking-source">
-                <option value="induction">Induction / Electric</option>
-                <option value="lpg_exhaust" selected>LPG + Exhaust Fan</option>
-                <option value="lpg_no_exhaust">LPG No Exhaust</option>
-                <option value="solid_incense">Solid Fuel / Frequent Incense</option>
-              </select>
-            </div>
-
-            <div class="field-group">
-              <label for="home-defense">Current Home Air Defense</label>
-              <select id="home-defense">
-                <option value="none">None / Open Windows</option>
-                <option value="wet_seal" selected>Wet-Mop &amp; Draft-Seal</option>
-                <option value="corsi_rosenthal">DIY Corsi-Rosenthal Box Fan</option>
-                <option value="hepa">HEPA Purifier</option>
-              </select>
-            </div>
-
-            <div class="field-group">
-              <label for="budget-tier">Budget Preference</label>
-              <select id="budget-tier">
-                <option value="free">₹0 Free Only</option>
-                <option value="diy">Low-Cost DIY</option>
-                <option value="all" selected>All Options</option>
-              </select>
-            </div>
-
-            <div class="field-group">
-              <label for="language-select">Advisory Language</label>
-              <select id="language-select">
-                <option value="en" selected>English</option>
-                <option value="hi">Hindi (हिन्दी)</option>
-                <option value="mr">Marathi (मराठी)</option>
-                <option value="bn">Bengali (বাংলা)</option>
-                <option value="ta">Tamil (தமிழ்)</option>
-              </select>
-            </div>
-          </div>
-        </form>
-      </div>
-
-      <div class="simulator-panel panel">
-        <div class="panel-header">
-          <div>
-            <h2>Direct Choice Impact Simulator</h2>
-            <p class="muted-caption">Toggle daily habits to measure real-time indoor PM2.5, lung dose, and weekly emissions prevented.</p>
-          </div>
-        </div>
-
-        <div id="impact-metrics-banner" class="impact-banner" aria-live="polite"></div>
-        <ul id="impact-health-notes" class="health-notes"></ul>
-        <div id="simulator-choices" class="choices-grid" role="group" aria-label="Sustainable and protective habit toggles"></div>
-      </div>
-    </section>
-
-    <section id="ai-studio" class="studio-section panel" aria-labelledby="studio-heading">
-      <div class="studio-header">
-        <div>
-          <span id="ai-status-badge" class="ai-badge is-fallback" aria-live="polite">Deterministic Baseline</span>
-          <h2 id="studio-heading">Gemini Synthesis Studio &amp; Family Coach</h2>
-          <p id="ai-status-note" class="muted-caption"></p>
-        </div>
-        <div class="panel-actions">
-          <button type="button" id="read-aloud-btn" class="btn btn-secondary" aria-pressed="false">Read Advisory Aloud</button>
-          <button type="button" id="generate-ai-btn" class="btn btn-primary">Generate Personalized Plan</button>
-        </div>
-      </div>
-
-      <div class="studio-layout">
-        <div class="studio-tabs-area">
-          <div id="ai-tablist" class="tablist" role="tablist" aria-label="Advisory output views">
-            <button type="button" id="tab-routine" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-routine" tabindex="0">Daily Routine</button>
-            <button type="button" id="tab-hacks" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-hacks" tabindex="-1">Indoor Air Hacks</button>
-            <button type="button" id="tab-impact" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-impact" tabindex="-1">Impact Breakdown</button>
-            <button type="button" id="tab-whatsapp" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-whatsapp" tabindex="-1">Family WhatsApp Card</button>
-          </div>
-
-          <div id="panel-routine" class="tabpanel" role="tabpanel" aria-labelledby="tab-routine"></div>
-          <div id="panel-hacks" class="tabpanel" role="tabpanel" aria-labelledby="tab-hacks" hidden></div>
-          <div id="panel-impact" class="tabpanel" role="tabpanel" aria-labelledby="tab-impact" hidden></div>
-          <div id="panel-whatsapp" class="tabpanel" role="tabpanel" aria-labelledby="tab-whatsapp" hidden></div>
-        </div>
-
-        <aside class="coach-box" aria-labelledby="coach-heading">
-          <h3 id="coach-heading">Ask BreatheSafe Coach</h3>
-          <p class="muted-caption">Ask location-grounded questions using your live AQI and inversion ceiling.</p>
-          <div id="coach-prompts" class="prompt-chips">
-            <button type="button" class="chip-btn" data-prompt="Can my 7-year-old play cricket outdoors at 4 PM today?">Outdoor play at 4 PM?</button>
-            <button type="button" class="chip-btn" data-prompt="How should I ventilate while cooking dinner tonight?">Dinner ventilation?</button>
-            <button type="button" class="chip-btn" data-prompt="Is an N95 mask needed for a morning scooter commute?">Morning scooter mask?</button>
-          </div>
-          <form id="coach-form" class="coach-form">
-            <label for="coach-question">Your question</label>
-            <input id="coach-question" name="coachQuestion" type="text" maxlength="320" autocomplete="off" placeholder="e.g., Can my 7-year-old play cricket at 4 PM today?…">
-            <button type="submit" id="ask-coach-btn" class="btn btn-primary">Ask Coach</button>
-          </form>
-          <div id="coach-response" class="coach-response" aria-live="polite">
-            <p class="muted-caption">Responses stay strictly grounded in your city's verified AQI, PBL height, and family profile.</p>
-          </div>
-        </aside>
-      </div>
-    </section>
-  </main>
-
-  <footer class="site-footer">
-    <p>BreatheSafe Urban AI · Live atmospheric data via Open-Meteo Air Quality &amp; Forecast APIs · Cigarette equivalence based on Berkeley Earth (22 µg/m³ PM2.5 = 1 cig/day) · GenAI synthesis via Google Gemini.</p>
-  </footer>
-
-  <script type="module" src="./app.js"></script>
-</body>
+    <script type="module" src="./app.js"></script>
+  </body>
 </html>

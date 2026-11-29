@@ -1,21 +1,32 @@
 export const VALID_TEST_KEY = 'ValidSessionGeminiKey_1234567890';
 
 export const SAMPLE_ANALYSIS = {
-  city: { name: 'Delhi', country: 'India' },
+  city: { name: 'Delhi', country: 'India', latitude: 28.6139, longitude: 77.209 },
+  fetchedAt: '2026-12-10T08:00:00Z',
+  pblSource: 'open-meteo-blh',
   current: {
+    time: '2026-12-10T08:00',
     usAqi: 240,
     indiaNaqi: 360,
+    categoryKey: 'very-unhealthy',
     categoryLabel: 'Very Unhealthy',
+    categoryAdvice: 'Stay indoors and seal windows.',
     pm25: 185,
     pm10: 270,
     no2: 60,
+    o3: 32,
+    co: 1100,
+    tempC: 14.2,
+    humidityPct: 78,
     pblHeightM: 290,
     windSpeedMs: 1.4,
+    windSpeedKmh: 5.0,
     ventilationCoeff: 406,
     inversionLocked: true,
     inversionStatusLabel: 'Inversion Lock Active',
   },
   bestWindow: { startLabel: '13:00', endLabel: '15:00', isWindowSafe: false },
+  hourly: [],
 };
 
 export const SAMPLE_PROFILE = {
@@ -49,37 +60,173 @@ export function mockRes() {
   };
 }
 
+/** Creates lightweight classList helper backed by a Set. */
+function makeClassList() {
+  const set = new Set();
+  return {
+    add: (...c) => c.forEach((x) => set.add(x)),
+    remove: (...c) => c.forEach((x) => set.delete(x)),
+    toggle: (c, f) => (f ? set.add(c) : set.delete(c)),
+    contains: (c) => set.has(c),
+  };
+}
+
+/** Recursively finds descendant FakeElements matching a given attribute value. */
+function collectByAttr(root, attr, expected, out = []) {
+  for (const child of root.children || []) {
+    if (child.getAttribute?.(attr) === expected) {
+      out.push(child);
+    }
+    collectByAttr(child, attr, expected, out);
+  }
+  return out;
+}
+
 /**
- * Creates a lightweight DOM mock to verify `createSafeElement` security in Node.
- * @returns {{document: object, NodeClass: Function}} Mock DOM constructor bindings.
+ * Creates a lightweight DOM mock to verify DOM security and builders in Node.
+ * @returns {{document: object, NodeClass: Function, FakeElement: Function, setActiveElement: Function}} Mock DOM bindings.
  */
 export function createMockDocument() {
+  let activeEl = null;
   class FakeNode {}
+  class FakeFragment extends FakeNode {
+    constructor() {
+      super();
+      this.children = [];
+    }
+    append(...nodes) {
+      this.children.push(...nodes);
+    }
+    appendChild(child) {
+      this.children.push(child);
+      return child;
+    }
+  }
   class FakeElement extends FakeNode {
     constructor(tagName) {
       super();
       this.tagName = tagName;
       this.attributes = {};
       this.dataset = {};
+      this.style = {};
       this.children = [];
+      this.listeners = {};
+      this.classList = makeClassList();
       this.className = '';
       this.id = '';
       this.textContent = '';
+      this.value = '';
+      this.checked = false;
+      this.disabled = false;
+      this.hidden = false;
     }
     setAttribute(k, v) {
       this.attributes[k] = String(v);
     }
+    getAttribute(k) {
+      return Object.hasOwn(this.attributes, k) ? this.attributes[k] : null;
+    }
+    removeAttribute(k) {
+      delete this.attributes[k];
+    }
+    hasAttribute(k) {
+      return Object.hasOwn(this.attributes, k);
+    }
     appendChild(child) {
       this.children.push(child);
+      return child;
+    }
+    append(...nodes) {
+      this.children.push(...nodes);
+    }
+    replaceChildren(...nodes) {
+      this.children = [];
+      nodes.forEach((n) =>
+        n instanceof FakeFragment ? this.children.push(...n.children) : this.children.push(n),
+      );
+    }
+    addEventListener(type, fn) {
+      (this.listeners[type] ||= []).push(fn);
+    }
+    dispatchEvent(evt) {
+      (this.listeners[evt.type] || []).forEach((fn) => fn(evt));
+    }
+    focus() {
+      activeEl = this;
+    }
+    contains(target) {
+      return this === target || this.children.some((c) => c.contains?.(target));
+    }
+    querySelectorAll(sel) {
+      const m = /^\[role="([^"]+)"\]$/.exec(sel);
+      return m ? collectByAttr(this, 'role', m[1]) : [];
+    }
+    closest() {
+      return null;
     }
   }
+  const document = {
+    title: 'BreatheSafe Test',
+    readyState: 'complete',
+    documentElement: new FakeElement('html'),
+    get activeElement() {
+      return activeEl;
+    },
+    createElement: (tag) => new FakeElement(tag),
+    createElementNS: (_ns, tag) => new FakeElement(tag),
+    createTextNode: (txt) => new FakeElement(`#text:${txt}`),
+    createDocumentFragment: () => new FakeFragment(),
+    getElementById: () => null,
+    addEventListener: () => {},
+  };
   return {
     NodeClass: FakeNode,
-    document: {
-      createElement: (tag) => new FakeElement(tag),
-      createTextNode: (txt) => new FakeElement(`#text:${txt}`),
+    FakeElement,
+    setActiveElement: (el) => {
+      activeEl = el;
+    },
+    document,
+  };
+}
+
+/** Wraps an AI candidate string inside a mock Gemini HTTP response object. */
+export function mockGeminiJsonReply(payload) {
+  return {
+    ok: true,
+    status: 200,
+    async text() {
+      return JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: typeof payload === 'string' ? payload : JSON.stringify(payload) }],
+            },
+          },
+        ],
+      });
     },
   };
+}
+
+/**
+ * Creates a standard `AbortError` instance simulating timed-out fetch calls.
+ * @returns {Error} AbortError instance.
+ */
+export function createAbortError() {
+  return Object.assign(new Error('Aborted'), { name: 'AbortError' });
+}
+
+/**
+ * Creates a manually resolvable deferred async city search function for race tests.
+ * @returns {{searchFn: Function, resolveWith: Function}} Deferred search handle.
+ */
+export function createDeferredSearch() {
+  let resolve;
+  const searchFn = () =>
+    new Promise((r) => {
+      resolve = r;
+    });
+  return { searchFn, resolveWith: (rows) => resolve(rows) };
 }
 
 /**
@@ -87,62 +234,16 @@ export function createMockDocument() {
  * @param {Function} fn Callback executed with `{ document, NodeClass }`.
  * @returns {void}
  */
-export function createAbortError() {
-  return Object.assign(new Error('Aborted'), { name: 'AbortError' });
-}
-
-export function createDeferredSearch() {
-  let resolve;
-  const searchFn = () => new Promise((r) => { resolve = r; });
-  return { searchFn, resolveWith: (rows) => resolve(rows) };
-}
-
 export function withMockDom(fn) {
   const prevDoc = globalThis.document;
   const prevNode = globalThis.Node;
   const mock = createMockDocument();
-  globalThis.document = mock.document;
-  globalThis.Node = mock.NodeClass;
+  globalThis.document = /** @type {*} */ (mock.document);
+  globalThis.Node = /** @type {*} */ (mock.NodeClass);
   try {
     fn(mock);
   } finally {
     globalThis.document = prevDoc;
     globalThis.Node = prevNode;
   }
-}
-
-/**
- * Builds an Open-Meteo fetch stub that rejects `boundary_layer_height` to exercise diurnal fallback.
- * @param {Function} onCall Hook called with request URL on each fetch.
- * @returns {Function} Mock fetch implementation.
- */
-export function createFallbackWeatherFetch(onCall) {
-  return async (url) => {
-    onCall(url);
-    if (url.includes('boundary_layer_height')) {
-      return { ok: false, status: 400, async text() { return '{}'; } };
-    }
-    if (url.includes('air-quality')) {
-      return {
-        ok: true,
-        status: 200,
-        async text() {
-          return JSON.stringify({
-            current: { time: '2026-12-10T08:00', us_aqi: 250, pm2_5: 190 },
-            hourly: { time: ['2026-12-10T08:00', '2026-12-10T13:00', '2026-12-10T14:00'], us_aqi: [250, 140, 130], pm2_5: [190, 52, 48] },
-          });
-        },
-      };
-    }
-    return {
-      ok: true,
-      status: 200,
-      async text() {
-        return JSON.stringify({
-          current: { temperature_2m: 12, relative_humidity_2m: 82, wind_speed_10m: 1.5 },
-          hourly: { time: ['2026-12-10T08:00', '2026-12-10T13:00', '2026-12-10T14:00'], temperature_2m: [12, 21, 22], relative_humidity_2m: [82, 45, 42], wind_speed_10m: [1.5, 6.8, 7.2] },
-        });
-      },
-    };
-  };
 }

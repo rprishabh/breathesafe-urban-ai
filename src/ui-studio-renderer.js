@@ -1,7 +1,11 @@
 import { createSafeElement, createSafeSVG } from './security.js';
 
 export const ICON_PATHS = Object.freeze({
-  wind: ['M9.59 4.59A2 2 0 1 1 11 8H2', 'M12.59 19.41A2 2 0 1 0 14 16H2', 'M17.73 7.73A2.5 2.5 0 1 1 19.5 12H2'],
+  wind: [
+    'M9.59 4.59A2 2 0 1 1 11 8H2',
+    'M12.59 19.41A2 2 0 1 0 14 16H2',
+    'M17.73 7.73A2.5 2.5 0 1 1 19.5 12H2',
+  ],
   clock: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 6v6l4 2'],
   check: ['M20 6L9 17l-5-5'],
 });
@@ -10,13 +14,17 @@ export const ICON_PATHS = Object.freeze({
  * Schedules a non-blocking DOM replacement using DocumentFragment inside requestAnimationFrame.
  * @param {HTMLElement|null} container Target DOM container.
  * @param {DocumentFragment} fragment Prepared fragment nodes.
+ * @param {Function} [afterCommit] Optional callback executed right after DOM replacement.
  * @returns {void}
  */
-export function commitFragment(container, fragment) {
+export function commitFragment(container, fragment, afterCommit = undefined) {
   if (!container) {
     return;
   }
-  const apply = () => container.replaceChildren(fragment);
+  const apply = () => {
+    container.replaceChildren(fragment);
+    afterCommit?.();
+  };
   if (typeof requestAnimationFrame === 'function') {
     requestAnimationFrame(apply);
     return;
@@ -115,7 +123,10 @@ function buildWhatsappFragment(summary) {
         { className: 'btn btn-secondary', id: 'copy-whatsapp-btn', attrs: { type: 'button' } },
         [createSafeSVG('0 0 24 24', ICON_PATHS.check, 'icon'), ' Copy WhatsApp Bulletin'],
       ),
-      createSafeElement('p', { className: 'muted-caption', text: 'Plain-text alert ready to share with family or school parent groups.' }),
+      createSafeElement('p', {
+        className: 'muted-caption',
+        text: 'Plain-text alert ready to share with family or school parent groups.',
+      }),
     ]),
   );
   return frag;
@@ -143,7 +154,54 @@ export function renderAdvisoryStudio(refs, advisory) {
     buildCardListFragment(advisory.routineTimeline, buildRoutineCard, 'timeline-cards'),
   );
   commitFragment(refs.routinePanel, routineFrag);
-  commitFragment(refs.hacksPanel, buildCardListFragment(advisory.indoorHacks, buildHackCard, 'hacks-grid'));
-  commitFragment(refs.impactPanel, buildCardListFragment(advisory.sustainableImpactBreakdown, buildImpactCard, 'impact-breakdown-list'));
+  commitFragment(
+    refs.hacksPanel,
+    buildCardListFragment(advisory.indoorHacks, buildHackCard, 'hacks-grid'),
+  );
+  commitFragment(
+    refs.impactPanel,
+    buildCardListFragment(
+      advisory.sustainableImpactBreakdown,
+      buildImpactCard,
+      'impact-breakdown-list',
+    ),
+  );
   commitFragment(refs.whatsappPanel, buildWhatsappFragment(advisory.whatsappSummary));
+}
+
+/**
+ * Renders real-time direct choice impact banner and health explanations.
+ * @param {HTMLElement|null} bannerEl Impact metrics banner container.
+ * @param {HTMLElement|null} notesEl Health explanation list container.
+ * @param {import('./config.js').ImpactMetrics} impact Deterministic impact simulation result.
+ * @returns {void}
+ */
+export function renderImpactResults(bannerEl, notesEl, impact) {
+  const bannerFrag = document.createDocumentFragment();
+  bannerFrag.append(
+    buildKpiCard(
+      'Est. Indoor PM2.5',
+      `${impact.indoorPm25Before} -> ${impact.indoorPm25After} µg/m³`,
+      `-${impact.indoorReductionPct}% indoor burden`,
+      'tone-impact',
+    ),
+    buildKpiCard(
+      'Daily Lung Dose Saved',
+      `${impact.dailyLungExposureSavedUg} µg/day`,
+      `${impact.cigaretteEquivalentsAvoided} cig-eq avoided (22 µg/m³ = 1 cig)`,
+      'tone-impact',
+    ),
+    buildKpiCard(
+      'Weekly Emissions Prevented',
+      `${impact.weeklyCo2SavedKg} kg CO2`,
+      `${impact.weeklyPm25SavedMg} mg tailpipe/cooking PM2.5 prevented`,
+      'tone-impact',
+    ),
+  );
+  commitFragment(bannerEl, bannerFrag);
+  const notesFrag = document.createDocumentFragment();
+  for (const note of impact.directHealthExplanation) {
+    notesFrag.appendChild(createSafeElement('li', { text: note }));
+  }
+  commitFragment(notesEl, notesFrag);
 }

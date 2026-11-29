@@ -1,5 +1,9 @@
 import { UI_LABELS } from './config.js';
-import { activateAriaTab, handleComboboxKeydown, handleTablistKeydown } from './ui-accessibility.js';
+import {
+  activateAriaTab,
+  handleComboboxKeydown,
+  handleTablistKeydown,
+} from './ui-accessibility.js';
 
 const DOM_ID_MAP = Object.freeze({
   announcer: 'live-announcer',
@@ -12,6 +16,7 @@ const DOM_ID_MAP = Object.freeze({
   cityInput: 'city-search-input',
   citySuggestions: 'city-suggestions',
   presetCities: 'preset-cities',
+  telemetrySection: 'smog-telemetry',
   refreshWeatherBtn: 'refresh-weather-btn',
   exportReportBtn: 'export-report-btn',
   cityHeading: 'telemetry-city',
@@ -96,10 +101,16 @@ function bindHeaderAndSearchEvents(refs, handlers) {
     searchTimer = setTimeout(() => handlers.onSearchCity(e.target.value, false), 280);
   });
   refs.cityInput?.addEventListener('keydown', (e) => {
-    handleComboboxKeydown(e, refs.cityInput, refs.citySuggestions, (idx) => {
-      clearDebounce();
-      handlers.onSelectSuggestion(idx);
-    }, cancelAllSearch);
+    handleComboboxKeydown(
+      e,
+      refs.cityInput,
+      refs.citySuggestions,
+      (idx) => {
+        clearDebounce();
+        handlers.onSelectSuggestion(idx);
+      },
+      cancelAllSearch,
+    );
   });
   refs.citySuggestions?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-suggestion-index]');
@@ -135,6 +146,7 @@ function bindSimulatorEvents(refs, handlers) {
   refs.profileForm?.addEventListener('input', (e) => {
     if (e.target === refs.dailyKmInput && refs.dailyKmValue) {
       refs.dailyKmValue.textContent = refs.dailyKmInput.value;
+      refs.dailyKmInput.setAttribute('aria-valuetext', `${refs.dailyKmInput.value} kilometers`);
     }
   });
   refs.profileForm?.addEventListener('change', () => handlers.onProfileChange());

@@ -62,7 +62,9 @@ function normalizeProfile(rawProfile) {
  * @returns {string} Canonical cache key.
  */
 function buildImpactCacheKey(airAnalysis, profile, choiceSet) {
-  const cur = airAnalysis?.current || {};
+  const cur = /** @type {Partial<import('./config.js').CurrentTelemetry>} */ (
+    airAnalysis?.current || {}
+  );
   return [
     Math.round((Number(cur.pm25) || 0) * 10),
     cur.inversionLocked ? 1 : 0,
@@ -70,6 +72,7 @@ function buildImpactCacheKey(airAnalysis, profile, choiceSet) {
     profile.dailyKm,
     profile.cookingSource,
     profile.homeDefense,
+    profile.budgetTier,
     [...profile.vulnerabilities].sort().join(','),
     [...choiceSet].sort().join(','),
   ].join('|');
@@ -87,10 +90,15 @@ function computeIndoorLevels(outdoorPm25, inversionLocked, profile, choiceSet) {
   const defense = HOME_AIR_DEFENSES[profile.homeDefense] || HOME_AIR_DEFENSES.none;
   const cooking = COOKING_SOURCES[profile.cookingSource] || COOKING_SOURCES.lpg_exhaust;
   const baseResuspension = IMPACT_CONFIG.baseResuspensionPm25;
-  const before = Math.max(1, roundDec(outdoorPm25 * defense.infiltrationRatio + cooking.indoorPmDelta + baseResuspension));
+  const before = Math.max(
+    1,
+    roundDec(outdoorPm25 * defense.infiltrationRatio + cooking.indoorPmDelta + baseResuspension),
+  );
 
   const windowGain = choiceSet.has('safe_window_ventilation')
-    ? (inversionLocked ? IMPACT_CONFIG.windowGainLocked : IMPACT_CONFIG.windowGainUnlocked)
+    ? inversionLocked
+      ? IMPACT_CONFIG.windowGainLocked
+      : IMPACT_CONFIG.windowGainUnlocked
     : 0;
   const ingressFactor = defense.infiltrationRatio * (1 - windowGain);
   let cookingDelta = choiceSet.has('kitchen_exhaust_induction')
@@ -99,14 +107,20 @@ function computeIndoorLevels(outdoorPm25, inversionLocked, profile, choiceSet) {
   let resuspension = baseResuspension;
   if (choiceSet.has('wet_mop_no_incense')) {
     resuspension *= IMPACT_CONFIG.wetMopResuspensionFactor;
-    cookingDelta *= profile.cookingSource === 'solid_incense' ? IMPACT_CONFIG.solidIncenseFactor : 1;
+    cookingDelta *=
+      profile.cookingSource === 'solid_incense' ? IMPACT_CONFIG.solidIncenseFactor : 1;
   }
   let totalAfter = outdoorPm25 * ingressFactor + cookingDelta + resuspension;
   if (choiceSet.has('corsi_hepa_filtration')) {
-    const isFilteredHome = profile.homeDefense === 'hepa' || profile.homeDefense === 'corsi_rosenthal';
-    totalAfter *= 1 - (isFilteredHome ? IMPACT_CONFIG.existingFilterBonus : IMPACT_CONFIG.newFilterReduction);
+    const isFilteredHome =
+      profile.homeDefense === 'hepa' || profile.homeDefense === 'corsi_rosenthal';
+    totalAfter *=
+      1 - (isFilteredHome ? IMPACT_CONFIG.existingFilterBonus : IMPACT_CONFIG.newFilterReduction);
   }
-  return { before, after: Math.max(IMPACT_CONFIG.indoorPmFloor, Math.min(before, roundDec(totalAfter))) };
+  return {
+    before,
+    after: Math.max(IMPACT_CONFIG.indoorPmFloor, Math.min(before, roundDec(totalAfter))),
+  };
 }
 
 /**
@@ -146,15 +160,20 @@ function computeWeeklySavings(profile, mode, metro, dailyKm, choiceSet) {
 function computeCommuteAndEmissions(outdoorPm25, profile, choiceSet) {
   const mode = COMMUTE_MODES[profile.commuteMode] || COMMUTE_MODES.solo_car;
   const metro = COMMUTE_MODES.metro_bus;
-  const dailyKm = Math.min(IMPACT_CONFIG.maxDailyKm, Math.max(IMPACT_CONFIG.minDailyKm, profile.dailyKm));
+  const dailyKm = Math.min(
+    IMPACT_CONFIG.maxDailyKm,
+    Math.max(IMPACT_CONFIG.minDailyKm, profile.dailyKm),
+  );
   const commuteVolM3 = Math.min(
     IMPACT_CONFIG.maxCommuteVolM3,
     Math.max(IMPACT_CONFIG.minCommuteVolM3, dailyKm * IMPACT_CONFIG.commuteVolPerKm),
   );
   const commuteBeforeConc = outdoorPm25 * mode.exposureFactor;
-  const swapTransit = choiceSet.has('metro_carpool_commute') && mode.exposureFactor > metro.exposureFactor;
+  const swapTransit =
+    choiceSet.has('metro_carpool_commute') && mode.exposureFactor > metro.exposureFactor;
   let commuteAfterConc = swapTransit
-    ? commuteBeforeConc * IMPACT_CONFIG.metroBlendExisting + outdoorPm25 * metro.exposureFactor * IMPACT_CONFIG.metroBlendSwap
+    ? commuteBeforeConc * IMPACT_CONFIG.metroBlendExisting +
+      outdoorPm25 * metro.exposureFactor * IMPACT_CONFIG.metroBlendSwap
     : commuteBeforeConc;
   if (choiceSet.has('green_buffered_route')) {
     commuteAfterConc *= SCIENTIFIC_BASELINES.greenBufferExposureFactor;
@@ -177,7 +196,8 @@ function computeCommuteAndEmissions(outdoorPm25, profile, choiceSet) {
  * @returns {Array<string>} Grounded health impact statements.
  */
 function buildHealthExplanations(profile, indoor, cigAvoided, choiceSet) {
-  const dropPct = indoor.before > 0 ? Math.round(((indoor.before - indoor.after) / indoor.before) * 100) : 0;
+  const dropPct =
+    indoor.before > 0 ? Math.round(((indoor.before - indoor.after) / indoor.before) * 100) : 0;
   const notes = [
     `Indoor PM2.5 drops from ${indoor.before} to ${indoor.after} µg/m³ (-${dropPct}%), sparing ${cigAvoided} cigarette-equivalents/day per resident (22 µg/m³ = 1 cig/day).`,
   ];
@@ -187,7 +207,9 @@ function buildHealthExplanations(profile, indoor, cigAvoided, choiceSet) {
     }
   }
   if (choiceSet.has('green_buffered_route')) {
-    notes.push('Green-buffered route (>=5m from arterial traffic) lowers roadside ultrafine particle inhalation by up to 3x and corridor CO2 by 35%.');
+    notes.push(
+      'Green-buffered route (>=5m from arterial traffic) lowers roadside ultrafine particle inhalation by up to 3x and corridor CO2 by 35%.',
+    );
   }
   return notes;
 }
@@ -225,18 +247,32 @@ export function calculateChoiceImpact(airAnalysis, profile, selectedChoices = []
     return cached;
   }
   const outdoorPm25 = Math.max(0, Number(airAnalysis?.current?.pm25) || 0);
-  const indoor = computeIndoorLevels(outdoorPm25, Boolean(airAnalysis?.current?.inversionLocked), safeProfile, choiceSet);
+  const indoor = computeIndoorLevels(
+    outdoorPm25,
+    Boolean(airAnalysis?.current?.inversionLocked),
+    safeProfile,
+    choiceSet,
+  );
   const commute = computeCommuteAndEmissions(outdoorPm25, safeProfile, choiceSet);
   const indoorVol = SCIENTIFIC_BASELINES.dailyInhalationM3 - commute.commuteVolM3;
   const savedUg = Math.round(
-    Math.max(0, (indoor.before * indoorVol + commute.commuteBeforeUg) - (indoor.after * indoorVol + commute.commuteAfterUg)),
+    Math.max(
+      0,
+      indoor.before * indoorVol +
+        commute.commuteBeforeUg -
+        (indoor.after * indoorVol + commute.commuteAfterUg),
+    ),
   );
-  const cigSaved = roundDec((savedUg / SCIENTIFIC_BASELINES.dailyInhalationM3) / SCIENTIFIC_BASELINES.cigaretteEquivalentUgM3, 2);
+  const cigSaved = roundDec(
+    savedUg / SCIENTIFIC_BASELINES.dailyInhalationM3 / SCIENTIFIC_BASELINES.cigaretteEquivalentUgM3,
+    2,
+  );
 
   const result = {
     indoorPm25Before: indoor.before,
     indoorPm25After: indoor.after,
-    indoorReductionPct: indoor.before > 0 ? Math.round(((indoor.before - indoor.after) / indoor.before) * 100) : 0,
+    indoorReductionPct:
+      indoor.before > 0 ? Math.round(((indoor.before - indoor.after) / indoor.before) * 100) : 0,
     dailyLungExposureSavedUg: savedUg,
     cigaretteEquivalentsAvoided: cigSaved,
     weeklyCo2SavedKg: commute.weeklyCo2SavedKg,

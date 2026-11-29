@@ -1,7 +1,11 @@
 import { SMOG_THRESHOLDS } from './config.js';
 import {
-  BUDGET_TIERS, COMMUTE_MODES, COOKING_SOURCES, HOME_AIR_DEFENSES,
-  SUPPORTED_LANGUAGES, VULNERABILITY_GROUPS,
+  BUDGET_TIERS,
+  COMMUTE_MODES,
+  COOKING_SOURCES,
+  HOME_AIR_DEFENSES,
+  SUPPORTED_LANGUAGES,
+  VULNERABILITY_GROUPS,
 } from './constants.js';
 import { safeJSONParse, sanitizeInput } from './security.js';
 
@@ -68,11 +72,15 @@ function buildHouseholdContext(prof) {
  * @returns {object} Compact verified payload for LLM grounding.
  */
 export function buildVerifiedContext(airAnalysis, impact, profile) {
-  const cur = airAnalysis?.current || {};
-  const win = airAnalysis?.bestWindow || {};
-  const city = airAnalysis?.city || {};
-  const prof = profile || {};
-  const imp = impact || {};
+  const cur = /** @type {Partial<import('./config.js').CurrentTelemetry>} */ (
+    airAnalysis?.current || {}
+  );
+  const win = /** @type {Partial<import('./config.js').VentilationWindow>} */ (
+    airAnalysis?.bestWindow || {}
+  );
+  const city = /** @type {Partial<import('./config.js').CityLocation>} */ (airAnalysis?.city || {});
+  const prof = /** @type {Partial<import('./config.js').HouseholdProfile>} */ (profile || {});
+  const imp = /** @type {Partial<import('./config.js').ImpactMetrics>} */ (impact || {});
   return {
     location: `${city.name || 'Urban Area'}, ${city.country || ''}`.trim(),
     language: (SUPPORTED_LANGUAGES[prof.language] || SUPPORTED_LANGUAGES.en).label,
@@ -129,10 +137,30 @@ function buildDeterministicTimeline(cur, win, impact) {
     ? 'Cross-ventilate home briefly during peak mixing.'
     : 'Limit airing to 10 min with filtration active.';
   return [
-    { phase: 'Morning Inversion Lock', window: '06:00–10:00', action: morningAction, why: `PBL is ${cur.pblHeightM}m; VC ${cur.ventilationCoeff} m²/s.` },
-    { phase: 'Midday Safe Window', window: winLabel, action: middayAction, why: win.reason || 'Best 2h dispersion window.' },
-    { phase: 'Afternoon Commute', window: '16:00–19:00', action: 'Use 5m green-buffered side streets and transit/carpool options.', why: `Saves ${impact.weeklyCo2SavedKg} kg CO2/week.` },
-    { phase: 'Evening Smog Defense', window: '19:30–23:00', action: 'Wet-mop floors, stop incense/dhoop, run kitchen exhaust.', why: `Lowers indoor PM2.5 ${impact.indoorPm25Before} -> ${impact.indoorPm25After} µg/m³.` },
+    {
+      phase: 'Morning Inversion Lock',
+      window: '06:00–10:00',
+      action: morningAction,
+      why: `PBL is ${cur.pblHeightM}m; VC ${cur.ventilationCoeff} m²/s.`,
+    },
+    {
+      phase: 'Midday Safe Window',
+      window: winLabel,
+      action: middayAction,
+      why: win.reason || 'Best 2h dispersion window.',
+    },
+    {
+      phase: 'Afternoon Commute',
+      window: '16:00–19:00',
+      action: 'Use 5m green-buffered side streets and transit/carpool options.',
+      why: `Saves ${impact.weeklyCo2SavedKg} kg CO2/week.`,
+    },
+    {
+      phase: 'Evening Smog Defense',
+      window: '19:30–23:00',
+      action: 'Wet-mop floors, stop incense/dhoop, run kitchen exhaust.',
+      why: `Lowers indoor PM2.5 ${impact.indoorPm25Before} -> ${impact.indoorPm25After} µg/m³.`,
+    },
   ];
 }
 
@@ -146,8 +174,12 @@ function buildDeterministicTimeline(cur, win, impact) {
  */
 export function buildDeterministicFallbackAdvisory(airAnalysis, impact, profile, statusNote = '') {
   const city = airAnalysis?.city?.name || 'your city';
-  const cur = airAnalysis?.current || {};
-  const win = airAnalysis?.bestWindow || {};
+  const cur = /** @type {Partial<import('./config.js').CurrentTelemetry>} */ (
+    airAnalysis?.current || {}
+  );
+  const win = /** @type {Partial<import('./config.js').VentilationWindow>} */ (
+    airAnalysis?.bestWindow || {}
+  );
   const audience = resolveVulnerabilityLabels(profile?.vulnerabilities).join(', ');
   const hacks = (impact?.budgetFilteredHacks || []).map((item) => ({
     tier: `${item.tier.toUpperCase()} (${item.cost})`,
@@ -164,13 +196,47 @@ export function buildDeterministicFallbackAdvisory(airAnalysis, impact, profile,
   return {
     isLiveAi: false,
     modelUsed: 'deterministic-baseline',
-    statusNote: statusNote || 'Add an optional Gemini API key in header (or configure Vercel proxy) for live GenAI personalization.',
+    statusNote:
+      statusNote ||
+      'Add an optional Gemini API key in header (or configure Vercel proxy) for live GenAI personalization.',
     headline: `${city}: US AQI ${cur.usAqi} (${cur.categoryLabel}) — Protect ${audience}`,
     routineTimeline: buildDeterministicTimeline(cur, win, impact),
     indoorHacks: hacks,
     sustainableImpactBreakdown: breakdown,
     whatsappSummary: `BreatheSafe Update — ${city}\nLive AQI: ${cur.usAqi} (India NAQI ${cur.indiaNaqi}) | PM2.5: ${cur.pm25} ug/m3\nStatus: ${cur.inversionStatusLabel}\nBest Window: ${winRange}\nImpact: Indoor PM2.5 ${impact.indoorPm25Before} -> ${impact.indoorPm25After} ug/m3 (${impact.cigaretteEquivalentsAvoided} cig-eq/day avoided).`,
   };
+}
+
+/**
+ * Strips leading/trailing markdown code fences around JSON payloads returned by models.
+ * @param {string} rawText Raw response text.
+ * @returns {string} Unwrapped JSON candidate text.
+ */
+function stripMarkdownFences(rawText) {
+  return String(rawText || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+}
+
+/**
+ * Sanitizes multi-line bulletin text while preserving explicit `\n` line breaks.
+ * @param {*} rawText Candidate text value.
+ * @param {number} [maxLength=900] Maximum retained character count.
+ * @returns {string} Sanitized multi-line text.
+ */
+export function sanitizeMultiline(rawText, maxLength = 900) {
+  if (rawText === null || rawText === undefined) {
+    return '';
+  }
+  const normalized = String(rawText)
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return normalized.slice(0, maxLength);
 }
 
 /**
@@ -181,7 +247,8 @@ export function buildDeterministicFallbackAdvisory(airAnalysis, impact, profile,
  * @returns {object} Safe structured advisory payload.
  */
 export function parseLiveAdvisoryResponse(rawText, modelUsed, fallback) {
-  const parsed = rawText ? safeJSONParse(rawText, null) : null;
+  const cleanedJson = stripMarkdownFences(rawText);
+  const parsed = cleanedJson ? safeJSONParse(cleanedJson, null) : null;
   if (!parsed || !Array.isArray(parsed.routineTimeline) || parsed.routineTimeline.length === 0) {
     return null;
   }
@@ -190,9 +257,24 @@ export function parseLiveAdvisoryResponse(rawText, modelUsed, fallback) {
     modelUsed,
     statusNote: `Synthesized live by ${modelUsed} using verified Open-Meteo & deterministic engine metrics.`,
     headline: sanitizeInput(parsed.headline || fallback.headline, 180),
-    routineTimeline: sanitizeStructuredRows(parsed.routineTimeline, 4, { phase: ['Routine', 60], window: ['', 40], action: ['', 260], why: ['', 240] }),
-    indoorHacks: sanitizeStructuredRows(parsed.indoorHacks, 6, { tier: ['Recommended', 40], title: ['Air Hack', 90], steps: ['', 260], impact: ['', 180] }),
-    sustainableImpactBreakdown: sanitizeStructuredRows(parsed.sustainableImpactBreakdown, 6, { habit: ['Habit', 80], directImpact: ['', 220], familyBenefit: ['', 220] }),
-    whatsappSummary: sanitizeInput(parsed.whatsappSummary || '', 900) || fallback.whatsappSummary,
+    routineTimeline: sanitizeStructuredRows(parsed.routineTimeline, 4, {
+      phase: ['Routine', 60],
+      window: ['', 40],
+      action: ['', 260],
+      why: ['', 240],
+    }),
+    indoorHacks: sanitizeStructuredRows(parsed.indoorHacks, 6, {
+      tier: ['Recommended', 40],
+      title: ['Air Hack', 90],
+      steps: ['', 260],
+      impact: ['', 180],
+    }),
+    sustainableImpactBreakdown: sanitizeStructuredRows(parsed.sustainableImpactBreakdown, 6, {
+      habit: ['Habit', 80],
+      directImpact: ['', 220],
+      familyBenefit: ['', 220],
+    }),
+    whatsappSummary:
+      sanitizeMultiline(parsed.whatsappSummary || '', 900) || fallback.whatsappSummary,
   };
 }

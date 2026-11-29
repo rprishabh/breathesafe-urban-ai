@@ -6,45 +6,54 @@ import { deepFreeze } from './constants.js';
  * @property {string} name Display city name.
  * @property {string} [country] Country name.
  * @property {string} [admin1] State or province name.
- * @property {number} latitude Geographic latitude in degrees (`[-90, 90]`).
- * @property {number} longitude Geographic longitude in degrees (`[-180, 180]`).
+ * @property {number} [latitude] Geographic latitude in degrees (`[-90, 90]`).
+ * @property {number} [longitude] Geographic longitude in degrees (`[-180, 180]`).
  */
 
 /**
  * @typedef {object} CurrentTelemetry
- * @property {string} time ISO timestamp string.
- * @property {number} usAqi US EPA AQI score (`0..500`).
- * @property {number} indiaNaqi India CPCB NAQI score (`0..500`).
+ * @property {string} [time] ISO timestamp string.
+ * @property {number} [usAqi] US EPA AQI score (`0..500`).
+ * @property {number} [indiaNaqi] India CPCB NAQI score (`0..500`).
  * @property {number} pm25 Ambient PM2.5 (`µg/m³`).
- * @property {number} pm10 Ambient PM10 (`µg/m³`).
- * @property {number} no2 Ambient NO2 (`µg/m³`).
- * @property {number} pblHeightM Planetary Boundary Layer height (m).
- * @property {number} windSpeedMs Wind speed at 10m (m/s).
- * @property {number} ventilationCoeff Atmospheric ventilation coefficient (`m²/s`).
+ * @property {number} [pm10] Ambient PM10 (`µg/m³`).
+ * @property {number} [no2] Ambient NO2 (`µg/m³`).
+ * @property {number} [o3] Ambient O3 (`µg/m³`).
+ * @property {number} [co] Ambient CO (`µg/m³`).
+ * @property {number} [tempC] Air temperature (`°C`).
+ * @property {number} [humidityPct] Relative humidity (`%`).
+ * @property {number} [pblHeightM] Planetary Boundary Layer height (m).
+ * @property {number} [windSpeedMs] Wind speed at 10m (m/s).
+ * @property {number} [windSpeedKmh] Wind speed at 10m (km/h).
+ * @property {number} [ventilationCoeff] Atmospheric ventilation coefficient (`m²/s`).
  * @property {boolean} inversionLocked Whether winter inversion trap is active.
+ * @property {string} [inversionStatusLabel] Inversion diagnosis label.
+ * @property {string} [categoryKey] CSS tone slug (`good`..`hazardous`).
+ * @property {string} [categoryLabel] Human-readable AQI band label.
+ * @property {string} [categoryAdvice] Deterministic category action summary.
  */
 
 /**
  * @typedef {object} VentilationWindow
- * @property {number} startIndex Inclusive start hour index.
- * @property {number} endIndex Inclusive end hour index.
+ * @property {number} [startIndex] Inclusive start hour index.
+ * @property {number} [endIndex] Inclusive end hour index.
  * @property {string} startLabel Start hour `HH:MM`.
  * @property {string} endLabel End hour `HH:MM`.
- * @property {number} avgVc Mean ventilation coefficient (`m²/s`).
- * @property {number} avgPm25 Mean PM2.5 (`µg/m³`).
- * @property {number} avgUsAqi Mean US AQI score.
+ * @property {number} [avgVc] Mean ventilation coefficient (`m²/s`).
+ * @property {number} [avgPm25] Mean PM2.5 (`µg/m³`).
+ * @property {number} [avgUsAqi] Mean US AQI score.
  * @property {boolean} isWindowSafe Whether cross-ventilation is advisable.
- * @property {string} reason Verified physical justification.
+ * @property {string} [reason] Verified physical justification.
  */
 
 /**
  * @typedef {object} AtmosphericAnalysis
- * @property {CityLocation} city Target location record.
- * @property {string} fetchedAt ISO timestamp of snapshot generation.
- * @property {string} pblSource BLH provenance (`open-meteo-blh` or `diurnal-fallback`).
+ * @property {CityLocation} [city] Target location record.
+ * @property {string} [fetchedAt] ISO timestamp of snapshot generation.
+ * @property {string} [pblSource] BLH provenance (`open-meteo-blh` or `diurnal-fallback`).
  * @property {CurrentTelemetry} current Current atmospheric readings.
- * @property {VentilationWindow} bestWindow Optimal 2-hour mixing window.
- * @property {Array<object>} hourly Enriched 24-hour dispersion timeline.
+ * @property {VentilationWindow} [bestWindow] Optimal 2-hour mixing window.
+ * @property {Array<object>} [hourly] Enriched 24-hour dispersion timeline.
  */
 
 /**
@@ -79,11 +88,14 @@ export const API_CONFIG = deepFreeze({
     'air-quality-api.open-meteo.com',
     'api.open-meteo.com',
   ],
-  aiTimeoutMs: 25000,
+  aiTimeoutMs: 9000,
   weatherTimeoutMs: 10000,
   maxPayloadBytes: 20480,
   maxCacheEntries: 50,
   cacheTtlMs: 600000,
+  rateLimitWindowMs: 60000,
+  rateLimitMaxRequests: 20,
+  rateLimitMaxKeys: 5000,
   fatalHttpStatuses: [400, 401, 403],
   advisoryMaxTokens: 1400,
   advisoryTemp: 0.35,

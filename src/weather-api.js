@@ -117,18 +117,25 @@ export async function searchCities(rawQuery, fetchImpl = fetch, opts = {}) {
  * @param {number} lat Validated latitude.
  * @param {number} lon Validated longitude.
  * @param {Function} fetchImpl Fetch implementation.
+ * @param {AbortSignal} [signal] Optional caller abort signal.
  * @returns {Promise<{data: object, pblSupported: boolean}>} Weather payload and BLH flag.
  */
-async function fetchWeatherWithBlhFallback(lat, lon, fetchImpl) {
+async function fetchWeatherWithBlhFallback(lat, lon, fetchImpl, signal = undefined) {
   const baseParams = `latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m&wind_speed_unit=ms&forecast_days=2&timezone=auto`;
   try {
     const url = `${OPEN_METEO_ENDPOINTS.forecast}?${baseParams}&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,boundary_layer_height`;
-    const data = await fetchSafeJson(url, fetchImpl);
+    const data = await fetchSafeJson(url, fetchImpl, signal);
     const blhArr = data?.hourly?.boundary_layer_height;
-    return { data, pblSupported: Array.isArray(blhArr) && blhArr.some((v) => typeof v === 'number') };
-  } catch {
+    return {
+      data,
+      pblSupported: Array.isArray(blhArr) && blhArr.some((v) => typeof v === 'number'),
+    };
+  } catch (err) {
+    if (err?.name === 'AbortError' && signal?.aborted) {
+      throw err;
+    }
     const url = `${OPEN_METEO_ENDPOINTS.forecast}?${baseParams}&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m`;
-    const data = await fetchSafeJson(url, fetchImpl);
+    const data = await fetchSafeJson(url, fetchImpl, signal);
     return { data, pblSupported: false };
   }
 }
@@ -137,21 +144,28 @@ async function fetchWeatherWithBlhFallback(lat, lon, fetchImpl) {
  * Fetches live Open-Meteo air quality and boundary-layer forecast for a city.
  * @param {import('./config.js').CityLocation} city Target location record.
  * @param {Function} [fetchImpl=fetch] Fetch implementation.
+ * @param {{signal?: AbortSignal, forceRefresh?: boolean}} [opts={}] Request options.
  * @returns {Promise<object>} Normalized live air and meteorological snapshot.
  */
-export async function fetchCityAirSnapshot(city, fetchImpl = fetch) {
+export async function fetchCityAirSnapshot(city, fetchImpl = fetch, opts = {}) {
   const { lat, lon } = validateCoordinates(city?.latitude, city?.longitude);
   const cacheKey = `air:${lat.toFixed(3)},${lon.toFixed(3)}`;
-  const cached = readCache(cacheKey);
-  if (cached) {
-    return cached;
+  if (!opts.forceRefresh) {
+    const cached = readCache(cacheKey);
+    if (cached) {
+      return cached;
+    }
   }
   const aqUrl = `${OPEN_METEO_ENDPOINTS.airQuality}?latitude=${lat}&longitude=${lon}&current=us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,carbon_monoxide&hourly=us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,carbon_monoxide&forecast_days=2&timezone=auto`;
   const [airData, weatherRes] = await Promise.all([
-    fetchSafeJson(aqUrl, fetchImpl),
-    fetchWeatherWithBlhFallback(lat, lon, fetchImpl),
+    fetchSafeJson(aqUrl, fetchImpl, opts.signal),
+    fetchWeatherWithBlhFallback(lat, lon, fetchImpl, opts.signal),
   ]);
-  const hourly = buildHourlySeries(airData?.hourly || { time: [] }, weatherRes, airData?.current?.time);
+  const hourly = buildHourlySeries(
+    airData?.hourly || { time: [] },
+    weatherRes,
+    airData?.current?.time,
+  );
   const snapshot = {
     city: {
       name: sanitizeInput(city?.name || 'Selected City', 60),
@@ -162,7 +176,11 @@ export async function fetchCityAirSnapshot(city, fetchImpl = fetch) {
     },
     fetchedAt: new Date().toISOString(),
     pblSource: weatherRes.pblSupported ? 'open-meteo-blh' : 'diurnal-fallback',
-    current: buildCurrentSnapshot(airData?.current || {}, weatherRes.data?.current || {}, hourly[0]),
+    current: buildCurrentSnapshot(
+      airData?.current || {},
+      weatherRes.data?.current || {},
+      hourly[0],
+    ),
     hourly,
   };
   writeCache(cacheKey, snapshot);

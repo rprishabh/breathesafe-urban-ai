@@ -1,0 +1,12 @@
+test.js
+tests/
+scripts/
+types/
+DESIGN.md
+.github/
+*.md
+jsconfig.json
+.prettierrc.json
+.prettierignore
+.editorconfig
+.env.example
