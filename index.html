@@ -8,10 +8,11 @@
   <meta name="theme-color" content="#F5F7F4">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://geocoding-api.open-meteo.com https://air-quality-api.open-meteo.com https://api.open-meteo.com https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>BreatheSafe Urban AI — Urban Smog &amp; Lifestyle Impact Assistant</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -35,10 +36,10 @@
         <a href="#ai-studio">Gemini Coach</a>
       </nav>
 
-      <form id="byok-form" class="byok-form" autocomplete="off" onsubmit="return false;">
+      <form id="byok-form" class="byok-form" autocomplete="off">
         <label for="byok-key-input" class="sr-only">Optional in-memory Gemini API key</label>
         <input id="byok-key-input" name="byokKey" type="password" inputmode="text" autocomplete="off" spellcheck="false" placeholder="Optional BYOK Gemini Key (Testing)" aria-describedby="byok-status">
-        <button type="button" id="byok-submit-btn" class="btn btn-secondary btn-sm">Use Key</button>
+        <button type="submit" id="byok-submit-btn" class="btn btn-secondary btn-sm">Use Key</button>
         <button type="button" id="byok-clear-btn" class="btn btn-ghost btn-sm">Clear</button>
         <span id="byok-status" class="byok-status" aria-live="polite">Server AI proxy active via Vercel (no key needed)</span>
       </form>
@@ -237,6 +238,6 @@
     <p>BreatheSafe Urban AI · Live atmospheric data via Open-Meteo Air Quality &amp; Forecast APIs · Cigarette equivalence based on Berkeley Earth (22 µg/m³ PM2.5 = 1 cig/day) · GenAI synthesis via Google Gemini.</p>
   </footer>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>

@@ -1,19 +1,19 @@
-import { PRESET_CITIES } from './constants.js';
+import { PRESET_CITIES } from './src/constants.js';
 import {
   askBreatheSafeCoach, buildDeterministicFallbackAdvisory,
   generateLiveAdvisory, hasSessionApiKey, setSessionApiKey,
-} from './ai.js';
-import { calculateChoiceImpact } from './impact-engine.js';
-import { createSafeElement, sanitizeInput } from './security.js';
-import { analyzeAtmosphericState } from './smog-engine.js';
-import { exportSessionJson, saveSessionSnapshot, triggerJsonDownload } from './storage.js';
-import { announcePolite, stopSpeechReadout, toggleAdvisorySpeech } from './ui-accessibility.js';
-import { bindDelegatedEvents, cacheDomRefs } from './ui-events.js';
+} from './src/ai.js';
+import { calculateChoiceImpact } from './src/impact-engine.js';
+import { createSafeElement, sanitizeInput } from './src/security.js';
+import { analyzeAtmosphericState } from './src/smog-engine.js';
+import { exportSessionJson, saveSessionSnapshot, triggerJsonDownload } from './src/storage.js';
+import { announcePolite, stopSpeechReadout, toggleAdvisorySpeech } from './src/ui-accessibility.js';
+import { bindDelegatedEvents, cacheDomRefs } from './src/ui-events.js';
 import {
   renderAdvisoryStudio, renderAtmosphericTelemetry, renderCitySuggestions,
   renderHourlyTimeline, renderImpactResults, renderPresetCities, renderSimulatorChoices,
-} from './ui-renderers.js';
-import { fetchCityAirSnapshot, searchCities } from './weather-api.js';
+} from './src/ui-renderers.js';
+import { fetchCityAirSnapshot, searchCities } from './src/weather-api.js';
 
 const state = {
   city: PRESET_CITIES[0], suggestions: [], airAnalysis: null, impact: null, advisory: null,
@@ -181,6 +181,27 @@ function stripQueryString() {
 }
 
 /**
+ * Searches Open-Meteo geocoding and handles city dropdown or auto-selection.
+ * @param {object} refs Cached DOM elements.
+ * @param {string} q Search query text.
+ * @param {boolean} first Whether user submitted the search form.
+ * @returns {Promise<void>} Resolves once suggestions or city load completes.
+ */
+async function handleCitySearch(refs, q, first) {
+  if (first && q.trim().length < 2) {
+    await loadCityTelemetry(refs, state.city);
+    return;
+  }
+  state.suggestions = await searchCities(q).catch(() => []);
+  renderCitySuggestions(refs.citySuggestions, state.suggestions, first && q.trim().length >= 2);
+  if (first && state.suggestions.length > 0) {
+    await handleSuggestionPick(refs, 0);
+  } else if (first && state.suggestions.length === 0) {
+    announcePolite(refs.announcer, 'No matching cities found.');
+  }
+}
+
+/**
  * Boots the BreatheSafe Urban AI application cleanly.
  * @returns {void}
  */
@@ -189,11 +210,7 @@ function initApp() {
   const refs = cacheDomRefs();
   bindDelegatedEvents(refs, {
     onSaveByok: (rawKey) => handleByokSave(refs, rawKey),
-    onSearchCity: async (q, first) => {
-      state.suggestions = await searchCities(q).catch(() => []);
-      renderCitySuggestions(refs.citySuggestions, state.suggestions, first && q.trim().length >= 2);
-      if (first && state.suggestions.length > 0) { await handleSuggestionPick(refs, 0); } else if (first && state.suggestions.length === 0) { announcePolite(refs.announcer, 'No matching cities found.'); }
-    },
+    onSearchCity: (q, first) => handleCitySearch(refs, q, first),
     onSelectSuggestion: (idx) => handleSuggestionPick(refs, idx),
     onSelectPreset: (id) => { const found = PRESET_CITIES.find((c) => c.id === id); if (found) { loadCityTelemetry(refs, found); } },
     onRefreshCity: () => loadCityTelemetry(refs, state.city),

@@ -1,5 +1,5 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { extname, join, relative } from 'node:path';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, extname, join, relative, resolve } from 'node:path';
 
 const ROOT = process.cwd();
 const MAX_LINES = 300;
@@ -62,15 +62,40 @@ function checkComplexity(content, rel) {
 }
 
 /**
+ * Verifies that all relative ES module imports resolve to existing files on disk.
+ * @param {string} content Source file content.
+ * @param {string} fullPath Absolute path to the source file.
+ * @param {string} rel Relative path from repo root.
+ * @returns {string[]} Missing import violation messages.
+ */
+function checkRelativeImports(content, fullPath, rel) {
+  const issues = [];
+  const baseDir = dirname(fullPath);
+  const importRegex = /(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g;
+  let match;
+  while ((match = importRegex.exec(content)) !== null) {
+    const spec = match[1];
+    if (!existsSync(resolve(baseDir, spec))) {
+      issues.push(`${rel}: Unresolvable relative module import "${spec}".`);
+    }
+  }
+  return issues;
+}
+
+/**
  * Validates security, storage, and code-quality patterns on JS files.
  * @param {string} content File text.
+ * @param {string} fullPath Absolute file path.
  * @param {string} rel Relative file path.
  * @returns {string[]} Violation messages.
  */
-function checkJsRules(content, rel) {
+function checkJsRules(content, fullPath, rel) {
   const errors = [];
   if (/\.(innerHTML|outerHTML|insertAdjacentHTML)\b|document\.write\s*\(/.test(content)) {
     errors.push(`${rel}: Forbidden HTML injection sink detected.`);
+  }
+  if (/setAttribute\s*\(\s*['"]on[a-z]+['"]|<[^>\n]*\bon[a-z]+\s*=|['"][^\n'"]*\bon[a-z]+\s*=\s*['"]/i.test(content)) {
+    errors.push(`${rel}: Forbidden inline event handler attribute detected.`);
   }
   if (/\beval\s*\(|new\s+Function\s*\(/.test(content)) {
     errors.push(`${rel}: Forbidden dynamic code execution detected.`);
@@ -90,7 +115,7 @@ function checkJsRules(content, rel) {
   if ((rel.startsWith('src/') || rel === 'app.js') && /(?:for|while)\s*\([^)]*\)\s*\{[^}]*addEventListener\s*\(/s.test(content)) {
     errors.push(`${rel}: addEventListener() inside a loop detected.`);
   }
-  return errors.concat(checkComplexity(content, rel));
+  return errors.concat(checkRelativeImports(content, fullPath, rel), checkComplexity(content, rel));
 }
 
 /**
@@ -113,9 +138,14 @@ function runLintChecks() {
     const lineCount = content.split(/\r?\n/).length;
     const lineCap = rel === 'app.js' ? MAX_APP_LINES : MAX_LINES;
     if (lineCount >= lineCap) { errors.push(`${rel}: ${lineCount} lines (must be < ${lineCap}).`); }
-    if (ext === '.js') { errors.push(...checkJsRules(content, rel)); }
-    if (rel === 'index.html' && (/frame-ancestors/i.test(content) || /unsafe-inline|unsafe-eval/i.test(content))) {
-      errors.push('index.html: Invalid or unsafe CSP directive in <meta>.');
+    if (ext === '.js') { errors.push(...checkJsRules(content, fullPath, rel)); }
+    if (rel === 'index.html') {
+      if (/frame-ancestors/i.test(content) || /unsafe-inline|unsafe-eval/i.test(content)) {
+        errors.push('index.html: Invalid or unsafe CSP directive in <meta>.');
+      }
+      if (/\bon[a-z]+\s*=/i.test(content)) {
+        errors.push('index.html: Forbidden inline event handler attribute (on*=) violates strict CSP.');
+      }
     }
   }
   if (!hasLicense) { errors.push('Missing LICENSE file.'); }

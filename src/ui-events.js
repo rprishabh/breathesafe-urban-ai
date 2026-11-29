@@ -62,12 +62,10 @@ export function cacheDomRefs() {
  */
 function bindHeaderAndSearchEvents(refs, handlers) {
   let searchTimer = null;
-  const submitByok = () => handlers.onSaveByok(refs.byokInput?.value || '');
   refs.byokForm?.addEventListener('submit', (e) => {
     e.preventDefault();
-    submitByok();
+    handlers.onSaveByok(refs.byokInput?.value || '');
   });
-  refs.byokSubmitBtn?.addEventListener('click', () => submitByok());
   refs.byokClearBtn?.addEventListener('click', () => {
     if (refs.byokInput) { refs.byokInput.value = ''; }
     handlers.onSaveByok('');
@@ -99,6 +97,7 @@ function bindHeaderAndSearchEvents(refs, handlers) {
 function bindSimulatorEvents(refs, handlers) {
   refs.refreshWeatherBtn?.addEventListener('click', () => handlers.onRefreshCity());
   refs.exportReportBtn?.addEventListener('click', () => handlers.onExportJson());
+  refs.profileForm?.addEventListener('submit', (e) => e.preventDefault());
   refs.profileForm?.addEventListener('input', (e) => {
     if (e.target === refs.dailyKmInput && refs.dailyKmValue) {
       refs.dailyKmValue.textContent = refs.dailyKmInput.value;
