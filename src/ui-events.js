@@ -10,6 +10,7 @@ export function cacheDomRefs() {
     announcer: byId('live-announcer'),
     byokForm: byId('byok-form'),
     byokInput: byId('byok-key-input'),
+    byokSubmitBtn: byId('byok-submit-btn'),
     byokClearBtn: byId('byok-clear-btn'),
     byokStatus: byId('byok-status'),
     cityForm: byId('city-search-form'),
@@ -61,10 +62,12 @@ export function cacheDomRefs() {
  */
 function bindHeaderAndSearchEvents(refs, handlers) {
   let searchTimer = null;
+  const submitByok = () => handlers.onSaveByok(refs.byokInput?.value || '');
   refs.byokForm?.addEventListener('submit', (e) => {
     e.preventDefault();
-    handlers.onSaveByok(refs.byokInput?.value || '');
+    submitByok();
   });
+  refs.byokSubmitBtn?.addEventListener('click', () => submitByok());
   refs.byokClearBtn?.addEventListener('click', () => {
     if (refs.byokInput) { refs.byokInput.value = ''; }
     handlers.onSaveByok('');

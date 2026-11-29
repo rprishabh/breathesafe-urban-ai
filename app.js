@@ -170,10 +170,22 @@ async function handleSuggestionPick(refs, index) {
 }
 
 /**
+ * Strips legacy query parameters from address bar.
+ * @returns {void}
+ */
+function stripQueryString() {
+  if (typeof window !== 'undefined' && window.location?.search) {
+    const cleanUrl = window.location.pathname + window.location.hash;
+    window.history.replaceState({}, document.title, cleanUrl);
+  }
+}
+
+/**
  * Boots the BreatheSafe Urban AI application cleanly.
  * @returns {void}
  */
 function initApp() {
+  stripQueryString();
   const refs = cacheDomRefs();
   bindDelegatedEvents(refs, {
     onSaveByok: (rawKey) => handleByokSave(refs, rawKey),
