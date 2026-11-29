@@ -51,6 +51,20 @@ const DOM_ID_MAP = Object.freeze({
   coachSubmitBtn: 'ask-coach-btn',
   coachPrompts: 'coach-prompts',
   coachResponse: 'coach-response',
+  cadrPresets: 'cadr-presets',
+  cadrForm: 'cadr-form',
+  cadrAreaInput: 'cadr-area',
+  cadrAreaVal: 'cadr-area-val',
+  cadrPurifierInput: 'cadr-purifier',
+  cadrPurifierVal: 'cadr-purifier-val',
+  cadrKpis: 'cadr-kpis',
+  cadrBanner: 'cadr-banner',
+  daoSummaryStrip: 'dao-summary-strip',
+  daoProposals: 'dao-proposals',
+  daoProposalForm: 'dao-proposal-form',
+  daoTitleInput: 'dao-proposal-title',
+  daoCategorySelect: 'dao-proposal-category',
+  daoProposalStatus: 'dao-proposal-status',
 });
 
 /**
@@ -219,6 +233,51 @@ function bindStudioEvents(refs, handlers) {
   bindCoachEvents(refs, handlers);
 }
 
+/** Handles O(1) parent-delegated clicks on Civic DAO proposals (votes and pledges). */
+function handleDaoClick(event, handlers) {
+  const voteBtn = event.target?.closest?.('[data-dao-vote]');
+  if (voteBtn) {
+    handlers.onDaoVote?.(voteBtn.dataset.proposalId, voteBtn.dataset.daoVote);
+    return;
+  }
+  const joinBtn = event.target?.closest?.('[data-dao-join]');
+  if (joinBtn) {
+    handlers.onDaoJoin?.(joinBtn.dataset.proposalId);
+  }
+}
+
+/**
+ * Binds Room CADR presets/sliders and Civic Clean-Air DAO vote, pledge, and form events.
+ * @param {object} refs Cached DOM element refs.
+ * @param {object} handlers Application callback handlers.
+ * @returns {void}
+ */
+export function bindCommunityInteractions(refs, handlers) {
+  refs.cadrPresets?.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-room-preset]');
+    if (btn) {
+      handlers.onRoomPreset?.(btn.dataset.roomPreset);
+    }
+  });
+  refs.cadrForm?.addEventListener('input', () => {
+    handlers.onCadrInput?.(refs.cadrAreaInput?.value, refs.cadrPurifierInput?.value);
+  });
+  refs.cadrForm?.addEventListener('submit', (e) => e.preventDefault());
+  refs.daoProposals?.addEventListener('click', (e) => handleDaoClick(e, handlers));
+  refs.daoProposals?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const form = e.target?.closest?.('[data-proposal-id]');
+    const input = form?.querySelector?.('input');
+    if (form) {
+      handlers.onDaoComment?.(form.dataset.proposalId, input?.value || '', input);
+    }
+  });
+  refs.daoProposalForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    handlers.onDaoPropose?.(refs.daoTitleInput?.value || '', refs.daoCategorySelect?.value || '');
+  });
+}
+
 /**
  * Binds O(1) parent-delegated event listeners across the entire UI.
  * @param {object} refs Cached DOM references.
@@ -229,4 +288,5 @@ export function bindDelegatedEvents(refs, handlers) {
   bindHeaderAndSearchEvents(refs, handlers);
   bindSimulatorEvents(refs, handlers);
   bindStudioEvents(refs, handlers);
+  bindCommunityInteractions(refs, handlers);
 }

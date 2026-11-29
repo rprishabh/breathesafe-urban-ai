@@ -55,7 +55,9 @@
         <nav class="header-nav" aria-label="Primary sections">
           <a href="#smog-telemetry">Live Smog</a>
           <a href="#household-simulator">Impact Simulator</a>
+          <a href="#indoor-cadr">Room CADR</a>
           <a href="#ai-studio">Gemini Coach</a>
+          <a href="#civic-dao">Civic DAO</a>
         </nav>
 
         <div class="header-ai-tools">
@@ -329,6 +331,59 @@
         </div>
       </section>
 
+      <section id="indoor-cadr" class="cadr-section panel" aria-labelledby="cadr-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="cadr-heading">Room CADR &amp; Indoor Air Cleaning Sizing</h2>
+            <p class="muted-caption">
+              Size Clean Air Delivery Rate (5 ACH winter smog standard) and DIY Corsi-Rosenthal
+              boxes for any room.
+            </p>
+          </div>
+          <div
+            id="cadr-presets"
+            class="preset-grid cadr-presets"
+            role="group"
+            aria-label="Room size presets"
+          ></div>
+        </div>
+
+        <form id="cadr-form" class="cadr-sliders">
+          <div class="field-group">
+            <label for="cadr-area"
+              >Room Floor Area: <strong id="cadr-area-val" class="mono">14 m²</strong></label
+            >
+            <input
+              id="cadr-area"
+              type="range"
+              min="8"
+              max="60"
+              step="1"
+              value="14"
+              aria-valuetext="14 square meters"
+            />
+          </div>
+          <div class="field-group">
+            <label for="cadr-purifier"
+              >Active Purifier / Box CADR:
+              <strong id="cadr-purifier-val" class="mono">0 m³/h</strong></label
+            >
+            <input
+              id="cadr-purifier"
+              type="range"
+              min="0"
+              max="600"
+              step="20"
+              value="0"
+              aria-valuetext="0 cubic meters per hour"
+            />
+          </div>
+        </form>
+
+        <div id="cadr-kpis" class="cadr-kpis" aria-live="polite"></div>
+        <div id="cadr-banner" class="status-banner" aria-live="polite"></div>
+      </section>
+
       <section id="ai-studio" class="studio-section panel" aria-labelledby="studio-heading">
         <div class="studio-header">
           <div>
@@ -483,6 +538,50 @@
             </div>
           </aside>
         </div>
+      </section>
+
+      <section id="civic-dao" class="dao-section panel" aria-labelledby="dao-heading">
+        <div class="panel-header">
+          <div>
+            <span class="dao-proto-badge"
+              >Session Civic Governance Prototype (stateless, privacy-first)</span
+            >
+            <h2 id="dao-heading">Civic Clean-Air DAO &amp; Neighborhood Pacts</h2>
+            <p class="muted-caption">
+              Vote on hyper-local winter smog interventions, pledge household cuts, and share
+              community updates.
+            </p>
+          </div>
+        </div>
+
+        <div id="dao-summary-strip" class="dao-summary-strip" aria-live="polite"></div>
+        <div id="dao-proposals" class="dao-grid"></div>
+
+        <form id="dao-proposal-form" class="dao-propose-form">
+          <h3>Propose Local Clean-Air Initiative</h3>
+          <div class="dao-propose-row">
+            <label for="dao-proposal-title" class="sr-only">Initiative title</label>
+            <input
+              id="dao-proposal-title"
+              name="proposalTitle"
+              type="text"
+              maxlength="90"
+              autocomplete="off"
+              placeholder="e.g., Block B idle-free EV school shuttle pick-up zone…"
+            />
+            <label for="dao-proposal-category" class="sr-only">Initiative category</label>
+            <select id="dao-proposal-category">
+              <option value="Smoke-Free Air">Smoke-Free Air</option>
+              <option value="Safe Commutes">Safe Commutes</option>
+              <option value="Dust & Sweeping">Dust &amp; Sweeping</option>
+              <option value="Vulnerable Care">Vulnerable Care</option>
+            </select>
+            <button type="submit" id="dao-proposal-submit" class="btn btn-primary">
+              Submit Proposal
+            </button>
+          </div>
+          <p id="dao-proposal-status" class="muted-caption" aria-live="polite"></p>
+        </form>
       </section>
     </main>
 

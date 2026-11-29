@@ -10,6 +10,32 @@ export const ICON_PATHS = Object.freeze({
   check: ['M20 6L9 17l-5-5'],
 });
 
+/** Captures focused descendant ID inside container when focus sits inside it. */
+export function captureFocusId(container) {
+  if (typeof document === 'undefined' || !container?.contains(document.activeElement)) {
+    return '';
+  }
+  return document.activeElement?.id || '';
+}
+
+/** Restores keyboard focus cleanly after fragment replacement without scrolling. */
+export function restoreFocusById(id) {
+  if (id && typeof document !== 'undefined') {
+    document.getElementById(id)?.focus({ preventScroll: true });
+  }
+}
+
+/** Collects expanded `<details data-thread-id>` IDs to keep threads open across re-renders. */
+export function captureOpenThreads(container) {
+  const open = new Set();
+  for (const el of container?.querySelectorAll?.('details[data-thread-id]') || []) {
+    if (el.open) {
+      open.add(el.dataset.threadId);
+    }
+  }
+  return open;
+}
+
 /**
  * Schedules a non-blocking DOM replacement using DocumentFragment inside requestAnimationFrame.
  * @param {HTMLElement|null} container Target DOM container.
@@ -46,6 +72,40 @@ export function buildKpiCard(label, value, meta, toneClass = '') {
     createSafeElement('strong', { className: 'kpi-value mono', text: value }),
     createSafeElement('span', { className: 'kpi-meta', text: meta }),
   ]);
+}
+
+/**
+ * Builds the elevated hero US AQI card with a fixed-height 0-500 EPA color severity gauge bar.
+ * @param {import('./config.js').CurrentTelemetry} cur Current telemetry readings.
+ * @returns {HTMLElement} Hero US AQI card node.
+ */
+export function buildPrimaryAqiCard(cur) {
+  const pct = Math.min(98, Math.max(2, Math.round((Number(cur.usAqi || 0) / 500) * 100)));
+  const marker = createSafeElement('span', { className: 'aqi-gauge-marker' });
+  marker.style.left = `${pct}%`;
+  return createSafeElement(
+    'article',
+    { className: `kpi-card kpi-card--hero tone-${cur.categoryKey}` },
+    [
+      createSafeElement('span', { className: 'kpi-label', text: 'US AQI (EPA Scale)' }),
+      createSafeElement('strong', {
+        className: 'kpi-value kpi-value--hero mono',
+        text: String(cur.usAqi),
+      }),
+      createSafeElement(
+        'div',
+        {
+          className: 'aqi-gauge',
+          attrs: {
+            role: 'img',
+            'aria-label': `US AQI ${cur.usAqi} out of 500 (${cur.categoryLabel})`,
+          },
+        },
+        [createSafeElement('div', { className: 'aqi-gauge-fill' }), marker],
+      ),
+      createSafeElement('span', { className: 'kpi-meta', text: cur.categoryLabel }),
+    ],
+  );
 }
 
 /**

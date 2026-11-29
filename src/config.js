@@ -81,6 +81,43 @@ import { deepFreeze } from './constants.js';
  * @property {Array<string>} directHealthExplanation Grounded household health bullets.
  */
 
+/**
+ * @typedef {object} RoomCadrInput
+ * @property {number} areaSqm Floor area in square meters (`6..120`).
+ * @property {number} [ceilingM=2.8] Ceiling height in meters (`2.2..5.0`).
+ * @property {number} [purifierCadr=0] Purifier clean air delivery rate in `m³/h` (`0..1200`).
+ * @property {number} [targetAch=5] Target air changes per hour (`1..10`).
+ */
+
+/**
+ * @typedef {object} RoomCadrMetrics
+ * @property {number} areaSqm Validated room floor area (`m²`).
+ * @property {number} ceilingM Validated ceiling height (`m`).
+ * @property {number} purifierCadr Validated purifier CADR (`m³/h`).
+ * @property {number} targetAch Target winter-smog air changes per hour.
+ * @property {number} volumeM3 Computed room air volume (`m³`).
+ * @property {number} targetCadrM3h Required CADR to reach target ACH (`m³/h`).
+ * @property {number} effectiveAch Achieved air changes per hour.
+ * @property {number} cadrDeficitM3h Additional CADR needed (`0` when target met).
+ * @property {number|null} cleanTime90Min Minutes for 90% particulate decay, or `null` when CADR is `0`.
+ * @property {boolean} needsCorsiBox True when purifier CADR falls below winter target.
+ */
+
+/**
+ * @typedef {object} DaoProposal
+ * @property {string} id Unique proposal identifier.
+ * @property {string} title Sanitized neighborhood proposal title.
+ * @property {string} category Clean-air category label.
+ * @property {number} votesFor Support count.
+ * @property {number} votesAgainst Opposition count.
+ * @property {number} quorumTarget Votes required for quorum status.
+ * @property {number} participants Joined neighborhood pledges.
+ * @property {number} weeklyCo2Kg Weekly collective CO2 saved (kg).
+ * @property {number} weeklyPm25Mg Weekly collective PM2.5 averted (mg).
+ * @property {string} status `'Quorum Reached'` or `'Active'`.
+ * @property {Array<{id: string, author: string, text: string}>} discussions Resident comments.
+ */
+
 export const API_CONFIG = deepFreeze({
   geminiHost: 'generativelanguage.googleapis.com',
   allowedOpenMeteoHosts: [

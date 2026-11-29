@@ -2,6 +2,7 @@ import { PRESET_CITIES, SIMULATOR_CHOICES } from './constants.js';
 import { createSafeElement, createSafeSVG } from './security.js';
 import {
   buildKpiCard,
+  buildPrimaryAqiCard,
   commitFragment,
   ICON_PATHS,
   renderAdvisoryStudio,
@@ -129,7 +130,7 @@ export function renderAtmosphericTelemetry(refs, analysis) {
   }
   const kpiFragment = document.createDocumentFragment();
   kpiFragment.append(
-    buildKpiCard('US AQI', String(cur.usAqi), cur.categoryLabel, `tone-${cur.categoryKey}`),
+    buildPrimaryAqiCard(cur),
     buildKpiCard('India NAQI', String(cur.indiaNaqi), 'CPCB PM2.5 Scale'),
     buildKpiCard('PM2.5', `${cur.pm25} µg/m³`, `PM10: ${cur.pm10} · NO2: ${cur.no2}`),
     buildKpiCard('PBL Ceiling', `${cur.pblHeightM} m`, 'Mixing Layer Height'),

@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
 
+import {
+  addDaoDiscussionNote,
+  calculateRoomCadrMetrics,
+  computeDaoSummary,
+  createInitialDaoState,
+  submitDaoProposal,
+  toggleDaoParticipation,
+  toggleDaoVote,
+} from './src/community-dao.js';
 import { API_CONFIG, SMOG_THRESHOLDS } from './src/config.js';
 import { GEMINI_MODEL_PRIORITY, PRESET_CITIES } from './src/constants.js';
 import {
@@ -20,6 +29,9 @@ import {
   getAqiCategory,
   isInversionLocked,
 } from './src/smog-engine.js';
+import { renderCivicDaoHub, renderRoomCadrPanel } from './src/ui-community-renderer.js';
+import { bindCommunityInteractions } from './src/ui-events.js';
+import { buildPrimaryAqiCard } from './src/ui-studio-renderer.js';
 import {
   clearWeatherCache,
   estimateFallbackPbl,
@@ -28,7 +40,7 @@ import {
 } from './src/weather-api.js';
 import { registerApiSecurityTests } from './tests/api-security.test.js';
 import { registerCoreFeatureTests } from './tests/core-features.test.js';
-import { createFallbackWeatherFetch } from './tests/dom-mock.js';
+import { createFallbackWeatherFetch, withRichBrowserEnv } from './tests/dom-mock.js';
 import { registerEngineTests } from './tests/engines.test.js';
 import { VALID_TEST_KEY, withMockDom } from './tests/helpers.js';
 import { registerUiDomTests } from './tests/ui-dom.test.js';
@@ -212,6 +224,110 @@ await registerCoreFeatureTests(test);
 await registerApiSecurityTests(test);
 await registerEngineTests(test);
 await registerUiDomTests(test);
+
+await test('42. calculateRoomCadrMetrics computes volume, ACH, zero-CADR & deficit cleanly', () => {
+  const zero = calculateRoomCadrMetrics({ areaSqm: 14, ceilingM: 2.8, purifierCadr: 0 });
+  assert.equal(zero.volumeM3, 39.2);
+  assert.equal(zero.targetCadrM3h, 196);
+  assert.equal(zero.effectiveAch, 0);
+  assert.equal(zero.cadrDeficitM3h, 196);
+  assert.equal(zero.cleanTime90Min, null);
+  assert.equal(zero.needsCorsiBox, true);
+  const sized = calculateRoomCadrMetrics({ areaSqm: 14, ceilingM: 2.8, purifierCadr: 200 });
+  assert.equal(sized.cadrDeficitM3h, 0);
+  assert.equal(sized.effectiveAch, 5.1);
+  assert.equal(sized.cleanTime90Min, 27);
+  assert.equal(sized.needsCorsiBox, false);
+});
+
+await test('43. Civic DAO prevents duplicate votes, flips quorum & aggregates pledge CO2/PM2.5', () => {
+  let dao = createInitialDaoState();
+  const baseSummary = computeDaoSummary(dao);
+  assert.equal(baseSummary.quorumCount, 1);
+  dao = toggleDaoVote(dao, 'dao-neighbor-checkin', 'for');
+  assert.equal(
+    dao.proposals.find((p) => p.id === 'dao-neighbor-checkin')?.status,
+    'Quorum Reached',
+  );
+  assert.equal(computeDaoSummary(dao).quorumCount, 2);
+  dao = toggleDaoVote(dao, 'dao-neighbor-checkin', 'for');
+  assert.equal(dao.proposals.find((p) => p.id === 'dao-neighbor-checkin')?.status, 'Active');
+  dao = toggleDaoParticipation(dao, 'dao-burning-pact');
+  const joinedSummary = computeDaoSummary(dao);
+  assert.equal(joinedSummary.totalParticipants, baseSummary.totalParticipants + 1);
+  assert.ok(joinedSummary.totalCo2Kg > baseSummary.totalCo2Kg);
+  assert.ok(joinedSummary.totalPm25Mg > baseSummary.totalPm25Mg);
+});
+
+await test('44. DAO proposal & comment validation rejects short inputs and renders XSS inertly', async () => {
+  let dao = createInitialDaoState();
+  assert.equal(submitDaoProposal(dao, 'short', 'Smoke-Free Air').ok, false);
+  assert.equal(addDaoDiscussionNote(dao, 'dao-burning-pact', 'no').ok, false);
+  const xssTitle = '<script>alert(1)</script> Idle-Free Gate';
+  const propRes = submitDaoProposal(dao, xssTitle, 'Safe Commutes');
+  assert.equal(propRes.ok, true);
+  const noteRes = addDaoDiscussionNote(
+    propRes.state,
+    propRes.proposalId,
+    '<script>alert(1)</script> Watch',
+  );
+  assert.equal(noteRes.ok, true);
+  await withRichBrowserEnv(async ({ getEl }) => {
+    const refs = {
+      daoSummaryStrip: getEl('dao-summary-strip'),
+      daoProposals: getEl('dao-proposals'),
+    };
+    renderCivicDaoHub(refs, noteRes.state);
+    const serial = JSON.stringify(getEl('dao-proposals').children);
+    assert.equal(serial.includes('"tagName":"script"'), false);
+    assert.equal(serial.includes('<script>alert(1)</script>'), true);
+  });
+});
+
+await test('45. Room CADR renderer, hero AQI gauge & community event bindings work cleanly', async () => {
+  await withRichBrowserEnv(async ({ getEl }) => {
+    const aqiCard = buildPrimaryAqiCard(
+      /** @type {*} */ ({
+        usAqi: 240,
+        categoryKey: 'very-unhealthy',
+        categoryLabel: 'Very Unhealthy',
+      }),
+    );
+    assert.equal(aqiCard.children[2].getAttribute('role'), 'img');
+    assert.equal(/** @type {HTMLElement} */ (aqiCard.children[2].children[1]).style.left, '48%');
+    const refs = {
+      cadrAreaVal: getEl('cadr-area-val'),
+      cadrPurifierVal: getEl('cadr-purifier-val'),
+      cadrAreaInput: getEl('cadr-area'),
+      cadrPurifierInput: getEl('cadr-purifier'),
+      cadrPresets: getEl('cadr-presets'),
+      cadrKpis: getEl('cadr-kpis'),
+      cadrBanner: getEl('cadr-banner'),
+      cadrForm: getEl('cadr-form'),
+      daoProposals: getEl('dao-proposals'),
+      daoProposalForm: getEl('dao-proposal-form'),
+      daoTitleInput: getEl('dao-proposal-title'),
+      daoCategorySelect: getEl('dao-proposal-category'),
+    };
+    renderRoomCadrPanel(
+      refs,
+      calculateRoomCadrMetrics({ areaSqm: 14, ceilingM: 2.8, purifierCadr: 0 }),
+      'child_bedroom',
+    );
+    assert.equal(getEl('cadr-kpis').children.length, 3);
+    let presetCalled = '';
+    bindCommunityInteractions(refs, {
+      onRoomPreset: (id) => {
+        presetCalled = id;
+      },
+    });
+    getEl('cadr-presets').dispatchEvent({
+      type: 'click',
+      target: { closest: () => ({ dataset: { roomPreset: 'living_room' } }) },
+    });
+    assert.equal(presetCalled, 'living_room');
+  });
+});
 
 if (failures.length > 0) {
   console.error(`\n${failures.length} of ${index} tests failed:`);

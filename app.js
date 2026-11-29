@@ -22,8 +22,9 @@ import { searchCities } from './src/weather-api.js';
 
 const state = createInitialAppState();
 const telemetryCtrl = createTelemetryController();
+const actions = createAppActions(state, telemetryCtrl);
 const { recomputeImpactAndViews, runAdvisorySynthesis, loadCityTelemetry, handleByokSave } =
-  createAppActions(state, telemetryCtrl);
+  actions;
 
 /**
  * Handles interactive Ask BreatheSafe Coach form submissions.
@@ -150,6 +151,12 @@ function createAppHandlers(refs) {
       ),
     onCopyWhatsapp: () => handleCopyWhatsapp(refs),
     onAskCoach: (question, signal) => handleAskCoach(refs, question, signal),
+    onRoomPreset: (id) => actions.onRoomPreset(refs, id),
+    onCadrInput: (area, cadr) => actions.onCadrInput(refs, area, cadr),
+    onDaoVote: (id, dir) => actions.onDaoVote(refs, id, dir),
+    onDaoJoin: (id) => actions.onDaoJoin(refs, id),
+    onDaoComment: (id, txt, inputEl) => actions.onDaoComment(refs, id, txt, inputEl),
+    onDaoPropose: (title, cat) => actions.onDaoPropose(refs, title, cat),
   };
 }
 
@@ -162,6 +169,7 @@ export function initApp() {
   const refs = cacheDomRefs();
   bindDelegatedEvents(refs, createAppHandlers(refs));
   state.profile = readProfileFromDom(refs);
+  actions.initCommunityViews(refs);
   loadCityTelemetry(refs, PRESET_CITIES[0]);
 }
 

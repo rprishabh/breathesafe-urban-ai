@@ -133,3 +133,96 @@ export const INDOOR_HACKS_CATALOG = deepFreeze([
       'Eliminate indoor NO2 and formaldehyde combustion spikes when outdoor smog prevents opening kitchen windows.',
   },
 ]);
+
+export const ROOM_PRESETS = deepFreeze([
+  { id: 'child_bedroom', label: 'Child Bedroom 14 m²', areaSqm: 14, ceilingM: 2.8 },
+  { id: 'living_room', label: 'Living Room 28 m²', areaSqm: 28, ceilingM: 3.0 },
+  { id: 'elderly_room', label: 'Elderly Room 18 m²', areaSqm: 18, ceilingM: 2.8 },
+  { id: 'kitchen_utility', label: 'Kitchen Utility 10 m²', areaSqm: 10, ceilingM: 2.7 },
+]);
+
+export const DAO_CATEGORIES = deepFreeze([
+  'Smoke-Free Air',
+  'Safe Commutes',
+  'Dust & Sweeping',
+  'Vulnerable Care',
+]);
+
+export const INITIAL_DAO_PROPOSALS = deepFreeze([
+  {
+    id: 'dao-burning-pact',
+    title: 'Zero Backyard & Waste Burning Pact',
+    category: 'Smoke-Free Air',
+    votesFor: 18,
+    votesAgainst: 2,
+    quorumTarget: 20,
+    participants: 24,
+    weeklyCo2Kg: 34.5,
+    weeklyPm25Mg: 4200,
+    status: 'Active',
+    discussions: [
+      {
+        id: 'note-1',
+        author: 'Sector 14 RWA',
+        text: 'Evening dry-leaf mulching bin arrives Saturday near Gate 2.',
+      },
+    ],
+  },
+  {
+    id: 'dao-school-carpool',
+    title: 'School-Zone Morning Carpool Corridors',
+    category: 'Safe Commutes',
+    votesFor: 22,
+    votesAgainst: 3,
+    quorumTarget: 20,
+    participants: 31,
+    weeklyCo2Kg: 58.2,
+    weeklyPm25Mg: 3150,
+    status: 'Quorum Reached',
+    discussions: [
+      {
+        id: 'note-2',
+        author: 'Parent Group',
+        text: 'Three 07:30 AM parent carpools cut 18 idling drop-offs at North Gate.',
+      },
+    ],
+  },
+  {
+    id: 'dao-wet-sweeping',
+    title: 'Pre-Dawn Street Wet-Sweeping & Dust Control',
+    category: 'Dust & Sweeping',
+    votesFor: 15,
+    votesAgainst: 1,
+    quorumTarget: 20,
+    participants: 19,
+    weeklyCo2Kg: 9.6,
+    weeklyPm25Mg: 5400,
+    status: 'Active',
+    discussions: [
+      {
+        id: 'note-3',
+        author: 'Lane 4 Rep',
+        text: 'Recycled greywater sprinkling scheduled at 05:45 AM before traffic peaks.',
+      },
+    ],
+  },
+  {
+    id: 'dao-neighbor-checkin',
+    title: 'Vulnerable Neighbor N95 & Seal Check-In',
+    category: 'Vulnerable Care',
+    votesFor: 19,
+    votesAgainst: 1,
+    quorumTarget: 20,
+    participants: 27,
+    weeklyCo2Kg: 12.0,
+    weeklyPm25Mg: 2600,
+    status: 'Active',
+    discussions: [
+      {
+        id: 'note-4',
+        author: 'Clinic Volunteer',
+        text: 'Delivered 40 fitted kids N95 respirators & draft strips to Block C seniors.',
+      },
+    ],
+  },
+]);

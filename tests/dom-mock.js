@@ -97,6 +97,20 @@ const ALL_DOM_IDS = [
   'ask-coach-btn',
   'coach-prompts',
   'coach-response',
+  'cadr-presets',
+  'cadr-form',
+  'cadr-area',
+  'cadr-area-val',
+  'cadr-purifier',
+  'cadr-purifier-val',
+  'cadr-kpis',
+  'cadr-banner',
+  'dao-summary-strip',
+  'dao-proposals',
+  'dao-proposal-form',
+  'dao-proposal-title',
+  'dao-proposal-category',
+  'dao-proposal-status',
 ];
 
 /** Recursively collects matching child elements by attribute or dataset key. */
@@ -128,6 +142,9 @@ function buildStaticElements(FakeElement) {
   byId.get('home-defense').value = 'wet_seal';
   byId.get('budget-tier').value = 'all';
   byId.get('language-select').value = 'en';
+  byId.get('cadr-area').value = '14';
+  byId.get('cadr-purifier').value = '0';
+  byId.get('dao-proposal-category').value = 'Smoke-Free Air';
   const box = new FakeElement('input');
   box.value = 'children';
   box.checked = true;

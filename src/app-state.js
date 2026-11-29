@@ -1,3 +1,4 @@
+import { createInitialDaoState } from './community-dao.js';
 import { PRESET_CITIES } from './constants.js';
 import { saveSessionSnapshot } from './storage.js';
 
@@ -12,6 +13,8 @@ export function createInitialAppState() {
     airAnalysis: null,
     impact: null,
     advisory: null,
+    roomCadr: { areaSqm: 14, ceilingM: 2.8, purifierCadr: 0, activePresetId: 'child_bedroom' },
+    dao: createInitialDaoState(),
     selectedChoices: new Set([
       'safe_window_ventilation',
       'wet_mop_no_incense',

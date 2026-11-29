@@ -6,10 +6,19 @@ import {
 } from './ai.js';
 import { getStudioRefs, persistMemorySnapshot } from './app-state.js';
 import { UI_LABELS } from './config.js';
+import {
+  addDaoDiscussionNote,
+  calculateRoomCadrMetrics,
+  ROOM_PRESETS,
+  submitDaoProposal,
+  toggleDaoParticipation,
+  toggleDaoVote,
+} from './community-dao.js';
 import { calculateChoiceImpact } from './impact-engine.js';
 import { sanitizeInput } from './security.js';
 import { analyzeAtmosphericState } from './smog-engine.js';
 import { announcePolite, stopSpeechReadout } from './ui-accessibility.js';
+import { renderCivicDaoHub, renderRoomCadrPanel } from './ui-community-renderer.js';
 import {
   renderAdvisoryStudio,
   renderAtmosphericTelemetry,
@@ -142,6 +151,74 @@ function handleByokSave(state, refs, rawKey) {
   }
 }
 
+/** Updates and renders room CADR panel from state dimensions and purifier output. */
+function renderCadrState(state, refs) {
+  const metrics = calculateRoomCadrMetrics(state.roomCadr);
+  renderRoomCadrPanel(refs, metrics, state.roomCadr.activePresetId);
+}
+
+/** Handles preset selection or manual CADR slider changes cleanly. */
+function handleRoomPreset(state, refs, presetId) {
+  const found = ROOM_PRESETS.find((r) => r.id === presetId);
+  if (!found) {
+    return;
+  }
+  state.roomCadr = {
+    ...state.roomCadr,
+    areaSqm: found.areaSqm,
+    ceilingM: found.ceilingM,
+    activePresetId: found.id,
+  };
+  if (refs.cadrAreaInput) {
+    refs.cadrAreaInput.value = String(found.areaSqm);
+  }
+  renderCadrState(state, refs);
+  announcePolite(refs.announcer, `Sized room preset: ${found.label}.`);
+}
+
+/** Handles floor area or purifier CADR range slider updates cleanly. */
+function handleCadrInput(state, refs, areaVal, purifierVal) {
+  state.roomCadr = {
+    ...state.roomCadr,
+    areaSqm: Number(areaVal) || state.roomCadr.areaSqm,
+    purifierCadr: Number(purifierVal) || 0,
+    activePresetId: 'custom',
+  };
+  renderCadrState(state, refs);
+}
+
+/** Handles Civic DAO comment and new proposal form submissions cleanly. */
+function handleDaoFormAction(state, refs, type, idOrTitle, textOrCat, inputEl) {
+  const out =
+    type === 'comment'
+      ? addDaoDiscussionNote(state.dao, idOrTitle, textOrCat)
+      : submitDaoProposal(state.dao, idOrTitle, textOrCat);
+  state.dao = out.state;
+  if (!out.ok) {
+    if (type === 'propose' && refs.daoProposalStatus) {
+      refs.daoProposalStatus.textContent = out.error || '';
+    }
+    announcePolite(refs.announcer, out.error || 'Invalid input.');
+    return;
+  }
+  if (type === 'comment' && inputEl) {
+    inputEl.value = '';
+  }
+  if (type === 'propose') {
+    if (refs.daoTitleInput) {
+      refs.daoTitleInput.value = '';
+    }
+    if (refs.daoProposalStatus) {
+      refs.daoProposalStatus.textContent = 'Added local clean-air initiative cleanly.';
+    }
+  }
+  renderCivicDaoHub(refs, state.dao);
+  announcePolite(
+    refs.announcer,
+    type === 'comment' ? 'Posted neighborhood note.' : 'Submitted neighborhood proposal.',
+  );
+}
+
 /**
  * Creates core UI orchestration actions bound to runtime state and telemetry cancellation control.
  * @param {object} state Mutable runtime state container.
@@ -155,5 +232,25 @@ export function createAppActions(state, telemetryCtrl) {
     loadCityTelemetry: (refs, city, opts) =>
       loadCityTelemetry(state, telemetryCtrl, refs, city, opts),
     handleByokSave: (refs, rawKey) => handleByokSave(state, refs, rawKey),
+    initCommunityViews: (refs) => {
+      renderCadrState(state, refs);
+      renderCivicDaoHub(refs, state.dao);
+    },
+    onRoomPreset: (refs, id) => handleRoomPreset(state, refs, id),
+    onCadrInput: (refs, area, cadr) => handleCadrInput(state, refs, area, cadr),
+    onDaoVote: (refs, id, dir) => {
+      state.dao = toggleDaoVote(state.dao, id, dir);
+      renderCivicDaoHub(refs, state.dao);
+      announcePolite(refs.announcer, `Recorded ${dir} vote cleanly.`);
+    },
+    onDaoJoin: (refs, id) => {
+      state.dao = toggleDaoParticipation(state.dao, id);
+      renderCivicDaoHub(refs, state.dao);
+      announcePolite(refs.announcer, 'Updated neighborhood pledge status.');
+    },
+    onDaoComment: (refs, id, txt, inputEl) =>
+      handleDaoFormAction(state, refs, 'comment', id, txt, inputEl),
+    onDaoPropose: (refs, title, cat) =>
+      handleDaoFormAction(state, refs, 'propose', title, cat, null),
   };
 }
