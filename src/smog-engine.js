@@ -141,10 +141,14 @@ function formatWindowBlock(hours, bestStart) {
   const avgVc = Math.round((first.ventilationCoeff + second.ventilationCoeff) / 2);
   const avgPm25 = nonNeg((first.pm25 + second.pm25) / 2);
   const avgUsAqi = Math.round((first.usAqi + second.usAqi) / 2);
-  const isWindowSafe = !first.inversionLocked && !second.inversionLocked && avgUsAqi <= 180;
-  const reason = isWindowSafe
-    ? `Peak boundary-layer mixing (${avgVc} m²/s) lowers smog stagnation.`
-    : `Best relative mixing window (${avgVc} m²/s), though ambient PM2.5 remains elevated (${avgPm25} µg/m³); limit opening to 10-15 min with filtration active.`;
+  const isCleanPm25 = avgPm25 <= 25;
+  const isWindowSafe = (!first.inversionLocked && !second.inversionLocked && avgUsAqi <= 180) || (isCleanPm25 && avgUsAqi <= 100);
+  let reason = `Peak boundary-layer mixing (${avgVc} m²/s) lowers smog stagnation.`;
+  if (isCleanPm25) {
+    reason = `Low particulate load (${avgPm25} µg/m³ PM2.5): clean ambient air — safe for full natural cross-ventilation.`;
+  } else if (!isWindowSafe) {
+    reason = `Best relative mixing window (${avgVc} m²/s), though ambient PM2.5 remains elevated (${avgPm25} µg/m³); limit opening to 10-15 min with filtration active.`;
+  }
   return {
     startIndex: bestStart,
     endIndex: Math.min(hours.length - 1, bestStart + 1),

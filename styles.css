@@ -47,7 +47,7 @@ button, input, select, textarea, fieldset, legend { font-family: inherit; color:
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .muted-caption { color: var(--ink-secondary); font-size: 0.875rem; margin: 0.25rem 0 0; max-width: 68ch; overflow-wrap: anywhere; }
 .icon { width: 1.15rem; height: 1.15rem; flex-shrink: 0; }
-section[id] { scroll-margin-top: 5.5rem; }
+section[id] { scroll-margin-top: 110px; }
 
 .site-header {
   position: sticky; top: 0; z-index: 30; background: rgba(245, 247, 244, 0.96);

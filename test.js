@@ -113,6 +113,13 @@ await test('12. findBestVentilationWindow identifies peak 2h dispersion block', 
   assert.equal(win.startLabel, '13:00');
   assert.equal(win.endLabel, '14:00');
   assert.equal(win.isWindowSafe, true);
+  assert.equal(win.reason.includes('ambient PM2.5 remains elevated'), false);
+  const cleanWin = findBestVentilationWindow([
+    { label: '13:00', pm25: 18, usAqi: 65, ventilationCoeff: 3200, inversionLocked: true },
+    { label: '14:00', pm25: 20, usAqi: 68, ventilationCoeff: 3500, inversionLocked: true },
+  ]);
+  assert.equal(cleanWin.isWindowSafe, true);
+  assert.ok(cleanWin.reason.includes('clean ambient air — safe for full natural cross-ventilation.'));
 });
 await test('13. estimateFallbackPbl models nocturnal inversion below daytime mixing', () => {
   assert.ok(estimateFallbackPbl('2026-12-10T04:00:00', 1.2, 85) < 400);
