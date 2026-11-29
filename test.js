@@ -8,7 +8,7 @@ import { calculateChoiceImpact, clearImpactCache, filterHacksByBudget } from './
 import { createSafeElement, escapeHTML, isSafeUrl, safeJSONParse, sanitizeInput, sanitizeUrl, validateApiKey } from './src/security.js';
 import { analyzeAtmosphericState, calculateIndiaNaqiFromPm25, calculateUsAqiFromPm25, computeVentilationCoefficient, findBestVentilationWindow, getAqiCategory, isInversionLocked } from './src/smog-engine.js';
 import { clearSessionSnapshot, exportSessionJson, getSessionSnapshot, saveSessionSnapshot } from './src/storage.js';
-import { getNextTabIndex } from './src/ui-accessibility.js';
+import { getNextOptionIndex, getNextTabIndex } from './src/ui-accessibility.js';
 import { clearWeatherCache, estimateFallbackPbl, fetchCityAirSnapshot, searchCities, validateCoordinates, validateOpenMeteoUrl } from './src/weather-api.js';
 import { createFallbackWeatherFetch, createMockDocument, mockRes, SAMPLE_ANALYSIS, SAMPLE_PROFILE, VALID_TEST_KEY } from './tests/helpers.js';
 
@@ -105,6 +105,7 @@ await test('13. findBestVentilationWindow identifies safe vs clean ambient windo
     { label: '14:00', pm25: 80, usAqi: 163, ventilationCoeff: 8200, inversionLocked: false },
   ]);
   assert.equal(win.startLabel, '13:00');
+  assert.equal(win.endLabel, '14:00');
   assert.equal(win.isWindowSafe, true);
   assert.equal(win.reason.includes('ambient PM2.5 remains elevated'), false);
   const cleanWin = findBestVentilationWindow([
@@ -147,24 +148,24 @@ await test('17. Extreme and negative PM2.5 inputs clamp safely between 0 and 500
 });
 
 // Household Impact Simulator tests (18-21)
-await test('18. calculateChoiceImpact quantifies infiltration & lung exposure savings', () => {
+await test('18. calculateChoiceImpact quantifies infiltration, >400 ug dose, and 22 ug/m3 = 1 cig/day', () => {
   clearImpactCache();
-  const base = calculateChoiceImpact(SAMPLE_ANALYSIS, SAMPLE_PROFILE, []);
-  const withChoices = calculateChoiceImpact(SAMPLE_ANALYSIS, SAMPLE_PROFILE, ['safe_window_ventilation', 'corsi_hepa_filtration']);
-  assert.ok(withChoices.indoorPm25After < base.indoorPm25After);
-  assert.ok(withChoices.dailyLungExposureSavedUg > 0);
-  assert.ok(withChoices.cigaretteEquivalentsAvoided > 0);
+  const res = calculateChoiceImpact(SAMPLE_ANALYSIS, SAMPLE_PROFILE, ['safe_window_ventilation', 'corsi_hepa_filtration']);
+  assert.ok(res.indoorPm25After < res.indoorPm25Before && res.dailyLungExposureSavedUg > 400);
+  const cig = calculateChoiceImpact(SAMPLE_ANALYSIS, SAMPLE_PROFILE, ['wet_mop_no_incense', 'kitchen_exhaust_induction']);
+  assert.equal(cig.cigaretteEquivalentsAvoided, Math.round(((cig.dailyLungExposureSavedUg / 14) / 22) * 100) / 100);
 });
-await test('19. green-buffered route and metro swap reduce CO2 and exposure', () => {
+await test('19. green-buffered route and metro swap reduce CO2/PM2.5 & include vulnerability notes', () => {
   clearImpactCache();
   const transit = calculateChoiceImpact(SAMPLE_ANALYSIS, SAMPLE_PROFILE, ['metro_carpool_commute', 'green_buffered_route']);
-  assert.ok(transit.weeklyCo2SavedKg > 5);
-  assert.ok(transit.weeklyPm25SavedMg > 500);
+  assert.ok(transit.weeklyCo2SavedKg > 9 && transit.weeklyPm25SavedMg > 1400);
+  assert.equal(transit.directHealthExplanation.some((n) => n.includes('Children (<12)')), true);
+  assert.equal(transit.directHealthExplanation.some((n) => n.includes('Asthma')), true);
 });
 await test('20. filterHacksByBudget respects free, diy, and all tiers', () => {
   assert.equal(filterHacksByBudget('free').every((h) => h.tier === 'free'), true);
   assert.equal(filterHacksByBudget('diy').every((h) => h.tier !== 'upgrade'), true);
-  assert.ok(filterHacksByBudget('all').length > filterHacksByBudget('free').length);
+  assert.ok(filterHacksByBudget('all').length > filterHacksByBudget('diy').length);
 });
 await test('21. impact engine handles zero pollution gracefully', () => {
   clearImpactCache();
@@ -250,6 +251,7 @@ await test('28. askBreatheSafeCoach enforces 280 maxTokens & falls back determin
     return { ok: true, status: 200, async text() { return JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Keep play indoors.' }] } }] }); } };
   });
   assert.equal(live.isLiveAi, true);
+  assert.equal(live.answer, 'Keep play indoors.');
   clearSessionApiKey();
   const abortErr = Object.assign(new Error('Aborted'), { name: 'AbortError' });
   const fallback = await askBreatheSafeCoach('Play outdoors?', SAMPLE_ANALYSIS, impact, SAMPLE_PROFILE, async () => { throw abortErr; });
@@ -264,11 +266,14 @@ await test('29. storage.js strips sensitive keys on save and JSON export', () =>
   assert.equal(getSessionSnapshot().nested.token, undefined);
   assert.equal(exportSessionJson().includes('SecretValue'), false);
 });
-await test('30. getNextTabIndex supports ArrowLeft/Right, Home, and End', () => {
+await test('30. getNextTabIndex and getNextOptionIndex handle ARIA keyboard navigation cleanly', () => {
   assert.equal(getNextTabIndex(0, 4, 'ArrowLeft'), 3);
   assert.equal(getNextTabIndex(3, 4, 'ArrowRight'), 0);
   assert.equal(getNextTabIndex(2, 4, 'Home'), 0);
   assert.equal(getNextTabIndex(1, 4, 'End'), 3);
+  assert.equal(getNextOptionIndex(-1, 3, 'ArrowDown'), 0);
+  assert.equal(getNextOptionIndex(2, 3, 'ArrowDown'), 0);
+  assert.equal(getNextOptionIndex(0, 3, 'ArrowUp'), 2);
 });
 await test('31. SSRF protection blocks unapproved weather hosts and out-of-range lat/lon', async () => {
   assert.throws(() => validateOpenMeteoUrl('https://169.254.169.254/latest'), /unapproved/);
@@ -283,7 +288,10 @@ await test('32. Extreme AQI 500+, Indic strings, and missing hourly arrays work 
   const extreme = analyzeAtmosphericState({ city: { name: 'SmogTest' }, current: { us_aqi: 620, usAqi: 620, pm2_5: 540, pm25: 540 }, hourly: [] });
   assert.equal(extreme.current.categoryKey, 'hazardous');
   assert.equal(extreme.current.usAqi, 500);
-  assert.equal(calculateChoiceImpact(extreme, SAMPLE_PROFILE, ['corsi_hepa_filtration']).indoorPm25After < 500, true);
+  assert.equal(extreme.hourly.length, 0);
+  assert.equal(extreme.bestWindow.isWindowSafe, false);
+  const impact = calculateChoiceImpact(extreme, SAMPLE_PROFILE, ['corsi_hepa_filtration']);
+  assert.ok(impact.indoorPm25After < impact.indoorPm25Before);
 });
 
 console.log(`All ${passed} automated tests passed!`);

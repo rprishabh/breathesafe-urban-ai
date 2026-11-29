@@ -65,7 +65,7 @@
         <form id="city-search-form" class="search-form" role="search">
           <label for="city-search-input">Search your city or urban district</label>
           <div class="search-row">
-            <input id="city-search-input" name="citySearch" type="search" placeholder="Search city (e.g., Delhi, Bhopal, Lahore)…" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-expanded="false" aria-controls="city-suggestions">
+            <input id="city-search-input" name="citySearch" type="search" role="combobox" placeholder="Search city (e.g., Delhi, Bhopal, Lahore)…" autocomplete="off" spellcheck="false" aria-haspopup="listbox" aria-autocomplete="list" aria-expanded="false" aria-controls="city-suggestions">
             <button type="submit" class="btn btn-primary">Load Air Data</button>
           </div>
           <ul id="city-suggestions" class="suggestions-list" role="listbox" aria-label="Matching cities" hidden></ul>

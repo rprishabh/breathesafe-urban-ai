@@ -68,8 +68,9 @@ export function renderCitySuggestions(container, cities, showEmpty = false, inpu
     const subtitle = [city.admin1, city.country].filter(Boolean).join(', ');
     fragment.appendChild(createSafeElement('li', { attrs: { role: 'none' } }, [
       createSafeElement('button', {
+        id: `city-option-${i}`,
         className: 'suggestion-btn',
-        attrs: { type: 'button', role: 'option' },
+        attrs: { type: 'button', role: 'option', 'aria-selected': 'false' },
         dataset: { suggestionIndex: String(i) },
       }, [
         createSafeElement('span', { className: 'suggestion-name', text: city.name }),
@@ -90,6 +91,7 @@ export function renderCitySuggestions(container, cities, showEmpty = false, inpu
   }
   if (inputEl) {
     inputEl.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+    inputEl.removeAttribute('aria-activedescendant');
   }
   commitFragment(container, fragment);
 }

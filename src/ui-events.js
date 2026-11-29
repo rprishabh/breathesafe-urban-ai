@@ -1,5 +1,5 @@
 import { UI_LABELS } from './config.js';
-import { activateAriaTab, handleTablistKeydown } from './ui-accessibility.js';
+import { activateAriaTab, handleComboboxKeydown, handleTablistKeydown } from './ui-accessibility.js';
 
 const DOM_ID_MAP = Object.freeze({
   announcer: 'live-announcer',
@@ -85,6 +85,9 @@ function bindHeaderAndSearchEvents(refs, handlers) {
   refs.cityInput?.addEventListener('input', (e) => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => handlers.onSearchCity(e.target.value, false), 280);
+  });
+  refs.cityInput?.addEventListener('keydown', (e) => {
+    handleComboboxKeydown(e, refs.cityInput, refs.citySuggestions, handlers.onSelectSuggestion);
   });
   refs.citySuggestions?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-suggestion-index]');

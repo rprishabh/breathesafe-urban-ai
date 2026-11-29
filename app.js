@@ -6,7 +6,7 @@ import { calculateChoiceImpact } from './src/impact-engine.js';
 import { createSafeElement, sanitizeInput } from './src/security.js';
 import { analyzeAtmosphericState } from './src/smog-engine.js';
 import { exportSessionJson, triggerJsonDownload } from './src/storage.js';
-import { announcePolite, stopSpeechReadout, toggleAdvisorySpeech } from './src/ui-accessibility.js';
+import { announcePolite, closeCitySuggestions, stopSpeechReadout, toggleAdvisorySpeech } from './src/ui-accessibility.js';
 import { bindDelegatedEvents, cacheDomRefs } from './src/ui-events.js';
 import { renderAdvisoryStudio, renderAtmosphericTelemetry, renderCitySuggestions, renderHourlyTimeline, renderImpactResults, renderPresetCities, renderSimulatorChoices } from './src/ui-renderers.js';
 import { fetchCityAirSnapshot, searchCities } from './src/weather-api.js';
@@ -143,11 +143,8 @@ async function handleSuggestionPick(refs, index) {
   }
   if (refs.cityInput) {
     refs.cityInput.value = chosen.name;
-    refs.cityInput.setAttribute('aria-expanded', 'false');
   }
-  if (refs.citySuggestions) {
-    refs.citySuggestions.hidden = true;
-  }
+  closeCitySuggestions(refs.cityInput, refs.citySuggestions);
   await loadCityTelemetry(refs, chosen);
 }
 

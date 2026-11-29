@@ -36,7 +36,8 @@ button, input, select, textarea, fieldset, legend { font-family: inherit; color:
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .skip-link { position: absolute; left: 1rem; top: -3rem; z-index: 50; background: var(--accent); color: #ffffff; padding: 0.65rem 1rem; border-radius: 0.5rem; font-weight: 600; text-decoration: none; }
 .skip-link:focus { top: 0.75rem; }
-:focus-visible, a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, [tabindex="0"]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .muted-caption { color: var(--ink-secondary); font-size: 0.875rem; margin: 0.25rem 0 0; max-width: 68ch; overflow-wrap: anywhere; }
@@ -144,7 +145,7 @@ h3 { font-size: 1.02rem; margin: 0 0 0.35rem; }
   background: transparent; border-radius: 0.5rem; cursor: pointer; touch-action: manipulation;
   display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
 }
-.suggestion-btn:hover { background: var(--bg-subtle); }
+.suggestion-btn:hover, .suggestion-btn.is-active, .suggestion-btn[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-hover); }
 .suggestion-empty { padding: 0.6rem 0.7rem; font-size: 0.875rem; color: var(--ink-secondary); }
 .suggestion-meta { font-size: 0.8rem; color: var(--ink-secondary); }
 
