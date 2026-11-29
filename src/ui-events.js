@@ -1,63 +1,69 @@
+import { UI_LABELS } from './config.js';
 import { activateAriaTab, handleTablistKeydown } from './ui-accessibility.js';
 
+const DOM_ID_MAP = Object.freeze({
+  announcer: 'live-announcer',
+  byokForm: 'byok-form',
+  byokInput: 'byok-key-input',
+  byokSubmitBtn: 'byok-submit-btn',
+  byokClearBtn: 'byok-clear-btn',
+  byokStatus: 'byok-status',
+  cityForm: 'city-search-form',
+  cityInput: 'city-search-input',
+  citySuggestions: 'city-suggestions',
+  presetCities: 'preset-cities',
+  refreshWeatherBtn: 'refresh-weather-btn',
+  exportReportBtn: 'export-report-btn',
+  cityHeading: 'telemetry-city',
+  updatedBadge: 'telemetry-updated',
+  kpisContainer: 'telemetry-kpis',
+  inversionBanner: 'inversion-banner',
+  safeWindowCard: 'safe-window-card',
+  hourlyTimeline: 'hourly-timeline',
+  timelineSummary: 'timeline-summary',
+  profileForm: 'profile-form',
+  dailyKmInput: 'daily-km',
+  dailyKmValue: 'daily-km-val',
+  commuteSelect: 'commute-mode',
+  cookingSelect: 'cooking-source',
+  defenseSelect: 'home-defense',
+  budgetSelect: 'budget-tier',
+  languageSelect: 'language-select',
+  simulatorChoices: 'simulator-choices',
+  impactBanner: 'impact-metrics-banner',
+  impactNotes: 'impact-health-notes',
+  aiStatusBadge: 'ai-status-badge',
+  aiStatusNote: 'ai-status-note',
+  generateAiBtn: 'generate-ai-btn',
+  readAloudBtn: 'read-aloud-btn',
+  aiTablist: 'ai-tablist',
+  panelRoutine: 'panel-routine',
+  panelHacks: 'panel-hacks',
+  panelImpact: 'panel-impact',
+  panelWhatsapp: 'panel-whatsapp',
+  coachForm: 'coach-form',
+  coachInput: 'coach-question',
+  coachSubmitBtn: 'ask-coach-btn',
+  coachPrompts: 'coach-prompts',
+  coachResponse: 'coach-response',
+});
+
 /**
- * Queries and caches all static DOM element references once at initialization.
- * @returns {object} Dictionary of cached DOM elements.
+ * Queries and caches all static DOM element references once at startup.
+ * @returns {object} Dictionary of cached DOM elements keyed by logical role.
  */
 export function cacheDomRefs() {
-  const byId = (id) => document.getElementById(id);
-  return {
-    announcer: byId('live-announcer'),
-    byokForm: byId('byok-form'),
-    byokInput: byId('byok-key-input'),
-    byokSubmitBtn: byId('byok-submit-btn'),
-    byokClearBtn: byId('byok-clear-btn'),
-    byokStatus: byId('byok-status'),
-    cityForm: byId('city-search-form'),
-    cityInput: byId('city-search-input'),
-    citySuggestions: byId('city-suggestions'),
-    presetCities: byId('preset-cities'),
-    refreshWeatherBtn: byId('refresh-weather-btn'),
-    exportReportBtn: byId('export-report-btn'),
-    cityHeading: byId('telemetry-city'),
-    updatedBadge: byId('telemetry-updated'),
-    kpisContainer: byId('telemetry-kpis'),
-    inversionBanner: byId('inversion-banner'),
-    safeWindowCard: byId('safe-window-card'),
-    hourlyTimeline: byId('hourly-timeline'),
-    timelineSummary: byId('timeline-summary'),
-    profileForm: byId('profile-form'),
-    dailyKmInput: byId('daily-km'),
-    dailyKmValue: byId('daily-km-val'),
-    commuteSelect: byId('commute-mode'),
-    cookingSelect: byId('cooking-source'),
-    defenseSelect: byId('home-defense'),
-    budgetSelect: byId('budget-tier'),
-    languageSelect: byId('language-select'),
-    simulatorChoices: byId('simulator-choices'),
-    impactBanner: byId('impact-metrics-banner'),
-    impactNotes: byId('impact-health-notes'),
-    aiStatusBadge: byId('ai-status-badge'),
-    aiStatusNote: byId('ai-status-note'),
-    generateAiBtn: byId('generate-ai-btn'),
-    readAloudBtn: byId('read-aloud-btn'),
-    aiTablist: byId('ai-tablist'),
-    panelRoutine: byId('panel-routine'),
-    panelHacks: byId('panel-hacks'),
-    panelImpact: byId('panel-impact'),
-    panelWhatsapp: byId('panel-whatsapp'),
-    coachForm: byId('coach-form'),
-    coachInput: byId('coach-question'),
-    coachSubmitBtn: byId('ask-coach-btn'),
-    coachPrompts: byId('coach-prompts'),
-    coachResponse: byId('coach-response'),
-  };
+  const refs = {};
+  for (const [key, id] of Object.entries(DOM_ID_MAP)) {
+    refs[key] = document.getElementById(id);
+  }
+  return refs;
 }
 
 /**
- * Binds BYOK key and city search/preset delegated listeners.
+ * Binds BYOK session-key form and city search/preset delegated listeners.
  * @param {object} refs Cached DOM references.
- * @param {object} handlers Action callbacks.
+ * @param {object} handlers Application action callbacks.
  * @returns {void}
  */
 function bindHeaderAndSearchEvents(refs, handlers) {
@@ -67,7 +73,9 @@ function bindHeaderAndSearchEvents(refs, handlers) {
     handlers.onSaveByok(refs.byokInput?.value || '');
   });
   refs.byokClearBtn?.addEventListener('click', () => {
-    if (refs.byokInput) { refs.byokInput.value = ''; }
+    if (refs.byokInput) {
+      refs.byokInput.value = '';
+    }
     handlers.onSaveByok('');
   });
   refs.cityForm?.addEventListener('submit', (e) => {
@@ -80,18 +88,22 @@ function bindHeaderAndSearchEvents(refs, handlers) {
   });
   refs.citySuggestions?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-suggestion-index]');
-    if (btn) { handlers.onSelectSuggestion(Number(btn.dataset.suggestionIndex)); }
+    if (btn) {
+      handlers.onSelectSuggestion(Number(btn.dataset.suggestionIndex));
+    }
   });
   refs.presetCities?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-city-id]');
-    if (btn) { handlers.onSelectPreset(btn.dataset.cityId); }
+    if (btn) {
+      handlers.onSelectPreset(btn.dataset.cityId);
+    }
   });
 }
 
 /**
- * Binds profile, telemetry actions, and impact simulator delegated listeners.
+ * Binds telemetry action buttons, household profile inputs, and simulator toggles.
  * @param {object} refs Cached DOM references.
- * @param {object} handlers Action callbacks.
+ * @param {object} handlers Application action callbacks.
  * @returns {void}
  */
 function bindSimulatorEvents(refs, handlers) {
@@ -106,44 +118,71 @@ function bindSimulatorEvents(refs, handlers) {
   refs.profileForm?.addEventListener('change', () => handlers.onProfileChange());
   refs.simulatorChoices?.addEventListener('change', (e) => {
     const input = e.target.closest('[data-choice-id]');
-    if (input) { handlers.onToggleChoice(input.dataset.choiceId, Boolean(input.checked)); }
+    if (input) {
+      handlers.onToggleChoice(input.dataset.choiceId, Boolean(input.checked));
+    }
   });
 }
 
 /**
- * Binds Gemini Studio tabs, speech controls, and coach Q&A delegated listeners.
+ * Binds prompt chips and in-flight-guarded Coach Q&A form submissions.
  * @param {object} refs Cached DOM references.
- * @param {object} handlers Action callbacks.
+ * @param {object} handlers Application action callbacks.
  * @returns {void}
  */
-function bindStudioEvents(refs, handlers) {
+function bindCoachEvents(refs, handlers) {
   let activeCoachController = null;
-  refs.generateAiBtn?.addEventListener('click', () => handlers.onGenerateAdvisory());
-  refs.readAloudBtn?.addEventListener('click', () => handlers.onToggleReadAloud());
-  refs.aiTablist?.addEventListener('click', (e) => {
-    const tab = e.target.closest('[role="tab"]');
-    if (tab) { activateAriaTab(refs.aiTablist, tab, false); }
-  });
-  refs.aiTablist?.addEventListener('keydown', (e) => handleTablistKeydown(e, refs.aiTablist));
-  refs.panelWhatsapp?.addEventListener('click', (e) => {
-    if (e.target.closest('#copy-whatsapp-btn')) { handlers.onCopyWhatsapp(); }
-  });
   refs.coachPrompts?.addEventListener('click', (e) => {
     const chip = e.target.closest('[data-prompt]');
-    if (chip && refs.coachInput) { refs.coachInput.value = chip.dataset.prompt || ''; refs.coachInput.focus(); }
+    if (chip && refs.coachInput) {
+      refs.coachInput.value = chip.dataset.prompt || '';
+      refs.coachInput.focus();
+    }
   });
   refs.coachForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (activeCoachController) { return; }
+    if (activeCoachController) {
+      return;
+    }
     activeCoachController = new AbortController();
-    if (refs.coachSubmitBtn) { refs.coachSubmitBtn.disabled = true; refs.coachSubmitBtn.textContent = 'Thinking…'; }
+    if (refs.coachSubmitBtn) {
+      refs.coachSubmitBtn.disabled = true;
+      refs.coachSubmitBtn.textContent = UI_LABELS.askCoachBusy;
+    }
     try {
       await handlers.onAskCoach(refs.coachInput?.value || '', activeCoachController.signal);
     } finally {
       activeCoachController = null;
-      if (refs.coachSubmitBtn) { refs.coachSubmitBtn.disabled = false; refs.coachSubmitBtn.textContent = 'Ask Coach'; }
+      if (refs.coachSubmitBtn) {
+        refs.coachSubmitBtn.disabled = false;
+        refs.coachSubmitBtn.textContent = UI_LABELS.askCoachDefault;
+      }
     }
   });
+}
+
+/**
+ * Binds Gemini Synthesis Studio tabs, speech controls, and WhatsApp copy actions.
+ * @param {object} refs Cached DOM references.
+ * @param {object} handlers Application action callbacks.
+ * @returns {void}
+ */
+function bindStudioEvents(refs, handlers) {
+  refs.generateAiBtn?.addEventListener('click', () => handlers.onGenerateAdvisory());
+  refs.readAloudBtn?.addEventListener('click', () => handlers.onToggleReadAloud());
+  refs.aiTablist?.addEventListener('click', (e) => {
+    const tab = e.target.closest('[role="tab"]');
+    if (tab) {
+      activateAriaTab(refs.aiTablist, tab, false);
+    }
+  });
+  refs.aiTablist?.addEventListener('keydown', (e) => handleTablistKeydown(e, refs.aiTablist));
+  refs.panelWhatsapp?.addEventListener('click', (e) => {
+    if (e.target.closest('#copy-whatsapp-btn')) {
+      handlers.onCopyWhatsapp();
+    }
+  });
+  bindCoachEvents(refs, handlers);
 }
 
 /**

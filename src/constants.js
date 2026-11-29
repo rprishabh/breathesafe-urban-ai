@@ -3,7 +3,7 @@
  * @param {*} target Value to freeze.
  * @returns {*} Deeply frozen value.
  */
-function deepFreeze(target) {
+export function deepFreeze(target) {
   if (target === null || typeof target !== 'object') {
     return target;
   }

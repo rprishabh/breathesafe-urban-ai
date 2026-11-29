@@ -1,0 +1,149 @@
+import { createSafeElement, createSafeSVG } from './security.js';
+
+export const ICON_PATHS = Object.freeze({
+  wind: ['M9.59 4.59A2 2 0 1 1 11 8H2', 'M12.59 19.41A2 2 0 1 0 14 16H2', 'M17.73 7.73A2.5 2.5 0 1 1 19.5 12H2'],
+  clock: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 6v6l4 2'],
+  check: ['M20 6L9 17l-5-5'],
+});
+
+/**
+ * Schedules a non-blocking DOM replacement using DocumentFragment inside requestAnimationFrame.
+ * @param {HTMLElement|null} container Target DOM container.
+ * @param {DocumentFragment} fragment Prepared fragment nodes.
+ * @returns {void}
+ */
+export function commitFragment(container, fragment) {
+  if (!container) {
+    return;
+  }
+  const apply = () => container.replaceChildren(fragment);
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(apply);
+    return;
+  }
+  apply();
+}
+
+/**
+ * Builds a single telemetry or impact KPI metric card node.
+ * @param {string} label Metric title.
+ * @param {string} value Formatted reading.
+ * @param {string} meta Supporting caption.
+ * @param {string} [toneClass=''] Optional severity class name.
+ * @returns {HTMLElement} Constructed KPI card element.
+ */
+export function buildKpiCard(label, value, meta, toneClass = '') {
+  return createSafeElement('article', { className: `kpi-card ${toneClass}`.trim() }, [
+    createSafeElement('span', { className: 'kpi-label', text: label }),
+    createSafeElement('strong', { className: 'kpi-value mono', text: value }),
+    createSafeElement('span', { className: 'kpi-meta', text: meta }),
+  ]);
+}
+
+/**
+ * Builds a grid container fragment using a card factory callback.
+ * @param {Array<object>} items Array of card data entries.
+ * @param {Function} builder Item-to-element factory function.
+ * @param {string} gridClass Grid CSS class name.
+ * @returns {DocumentFragment} Fragment holding populated grid container.
+ */
+function buildCardListFragment(items, builder, gridClass) {
+  const frag = document.createDocumentFragment();
+  const grid = createSafeElement('div', { className: gridClass });
+  for (const item of items || []) {
+    grid.appendChild(builder(item));
+  }
+  frag.appendChild(grid);
+  return frag;
+}
+
+/**
+ * Builds one routine phase card for the Daily Routine tab.
+ * @param {object} step Routine phase item.
+ * @returns {HTMLElement} Routine card element.
+ */
+function buildRoutineCard(step) {
+  return createSafeElement('article', { className: 'routine-card' }, [
+    createSafeElement('div', { className: 'routine-top' }, [
+      createSafeElement('strong', { text: step.phase }),
+      createSafeElement('span', { className: 'mono routine-window', text: step.window }),
+    ]),
+    createSafeElement('p', { className: 'routine-action', text: step.action }),
+    createSafeElement('p', { className: 'routine-why', text: step.why }),
+  ]);
+}
+
+/**
+ * Builds one indoor air quality hack card for the Indoor Air Hacks tab.
+ * @param {object} hack Indoor hack item.
+ * @returns {HTMLElement} Hack card element.
+ */
+function buildHackCard(hack) {
+  return createSafeElement('article', { className: 'hack-card' }, [
+    createSafeElement('span', { className: 'tier-pill', text: hack.tier }),
+    createSafeElement('h3', { text: hack.title }),
+    createSafeElement('p', { text: hack.steps }),
+    createSafeElement('p', { className: 'hack-impact', text: hack.impact }),
+  ]);
+}
+
+/**
+ * Builds one impact breakdown card for the Impact Breakdown tab.
+ * @param {object} row Impact breakdown item.
+ * @returns {HTMLElement} Breakdown card element.
+ */
+function buildImpactCard(row) {
+  return createSafeElement('article', { className: 'hack-card' }, [
+    createSafeElement('h3', { text: row.habit }),
+    createSafeElement('p', { text: row.directImpact }),
+    createSafeElement('p', { className: 'hack-impact', text: row.familyBenefit }),
+  ]);
+}
+
+/**
+ * Builds the WhatsApp family bulletin preview and copy button fragment.
+ * @param {string} summary Formatted bulletin summary string.
+ * @returns {DocumentFragment} WhatsApp panel fragment.
+ */
+function buildWhatsappFragment(summary) {
+  const frag = document.createDocumentFragment();
+  frag.append(
+    createSafeElement('pre', { className: 'whatsapp-preview', id: 'whatsapp-text', text: summary }),
+    createSafeElement('div', { className: 'whatsapp-actions' }, [
+      createSafeElement(
+        'button',
+        { className: 'btn btn-secondary', id: 'copy-whatsapp-btn', attrs: { type: 'button' } },
+        [createSafeSVG('0 0 24 24', ICON_PATHS.check, 'icon'), ' Copy WhatsApp Bulletin'],
+      ),
+      createSafeElement('p', { className: 'muted-caption', text: 'Plain-text alert ready to share with family or school parent groups.' }),
+    ]),
+  );
+  return frag;
+}
+
+/**
+ * Renders the 4 Gemini Synthesis Studio tab panels safely using DocumentFragment.
+ * @param {object} refs Tab panel and status badge DOM elements.
+ * @param {object} advisory Structured advisory payload from `ai.js`.
+ * @returns {void}
+ */
+export function renderAdvisoryStudio(refs, advisory) {
+  if (refs.statusBadge) {
+    refs.statusBadge.textContent = advisory.isLiveAi
+      ? `Live AI: ${advisory.modelUsed}`
+      : 'Deterministic Baseline (Server Proxy or Optional Key Ready)';
+    refs.statusBadge.className = advisory.isLiveAi ? 'ai-badge is-live' : 'ai-badge is-fallback';
+  }
+  if (refs.statusNote) {
+    refs.statusNote.textContent = advisory.statusNote;
+  }
+  const routineFrag = document.createDocumentFragment();
+  routineFrag.append(
+    createSafeElement('h3', { className: 'studio-headline', text: advisory.headline }),
+    buildCardListFragment(advisory.routineTimeline, buildRoutineCard, 'timeline-cards'),
+  );
+  commitFragment(refs.routinePanel, routineFrag);
+  commitFragment(refs.hacksPanel, buildCardListFragment(advisory.indoorHacks, buildHackCard, 'hacks-grid'));
+  commitFragment(refs.impactPanel, buildCardListFragment(advisory.sustainableImpactBreakdown, buildImpactCard, 'impact-breakdown-list'));
+  commitFragment(refs.whatsappPanel, buildWhatsappFragment(advisory.whatsappSummary));
+}

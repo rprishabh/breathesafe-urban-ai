@@ -1,8 +1,9 @@
 const BLOCKED_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const BLOCKED_ATTR_NAMES = new Set(['innerhtml', 'outerhtml', 'style']);
+const BLOCKED_ATTR_NAMES = new Set(['innerhtml', 'outerhtml', 'style', 'srcdoc', 'formaction']);
 const BLOCKED_TAG_NAMES = new Set(['script', 'iframe', 'object', 'embed', 'style', 'base', 'meta', 'link']);
-const URL_ATTR_NAMES = new Set(['href', 'src']);
+const URL_ATTR_NAMES = new Set(['href', 'src', 'xlink:href']);
 const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F-\u009F]/g;
+const SAFE_TAG_REGEX = /^[a-z][a-z0-9-]*$/;
 const SAFE_PROTOCOL_SET = new Set(['https:', 'http:']);
 const API_KEY_REGEX = /^[A-Za-z0-9_-]{20,100}$/;
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -181,12 +182,23 @@ function appendChildSafe(parent, child) {
  */
 export function createSafeElement(tag, options = {}, children = []) {
   const safeTag = String(tag || 'div').toLowerCase();
-  const el = document.createElement(BLOCKED_TAG_NAMES.has(safeTag) ? 'div' : safeTag);
-  if (options.className) { el.className = options.className; }
-  if (options.id) { el.id = options.id; }
-  if (options.text !== undefined && options.text !== null) { el.textContent = String(options.text); }
-  if (options.attrs) { applySafeAttributes(el, options.attrs); }
-  if (options.dataset) { applySafeDataset(el, options.dataset); }
+  const validTag = SAFE_TAG_REGEX.test(safeTag) && !BLOCKED_TAG_NAMES.has(safeTag) ? safeTag : 'div';
+  const el = document.createElement(validTag);
+  if (options.className) {
+    el.className = options.className;
+  }
+  if (options.id) {
+    el.id = options.id;
+  }
+  if (options.text !== undefined && options.text !== null) {
+    el.textContent = String(options.text);
+  }
+  if (options.attrs) {
+    applySafeAttributes(el, options.attrs);
+  }
+  if (options.dataset) {
+    applySafeDataset(el, options.dataset);
+  }
   for (const child of children) {
     appendChildSafe(el, child);
   }

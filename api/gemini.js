@@ -1,15 +1,16 @@
+import { API_CONFIG } from '../src/config.js';
 import { GEMINI_API_BASE, GEMINI_MODEL_PRIORITY } from '../src/constants.js';
 import { safeJSONParse, sanitizeInput } from '../src/security.js';
 
-const MAX_PAYLOAD_BYTES = 20480;
-const UPSTREAM_TIMEOUT_MS = 25000;
 const ALLOWED_MODELS = new Set(GEMINI_MODEL_PRIORITY);
-const FATAL_STATUSES = new Set([400, 401, 403]);
-const ALLOWED_GEMINI_HOST = 'generativelanguage.googleapis.com';
+const FATAL_STATUSES = new Set(API_CONFIG.fatalHttpStatuses);
+const MAX_TURNS = 6;
+const MAX_TURN_TEXT_LEN = 8000;
+const MAX_SYSTEM_TEXT_LEN = 2400;
 
 /**
- * Sets mandatory hardening headers on every proxy response.
- * @param {object} res HTTP/Vercel response object.
+ * Sets mandatory security and caching headers on every proxy response.
+ * @param {object} res HTTP or Vercel response object.
  * @returns {void}
  */
 function applySecurityHeaders(res) {
@@ -20,10 +21,10 @@ function applySecurityHeaders(res) {
 }
 
 /**
- * Sends a standardized JSON error or success response.
- * @param {object} res Response object.
+ * Sends a standardized JSON response with security headers.
+ * @param {object} res HTTP or Vercel response object.
  * @param {number} status HTTP status code.
- * @param {object} payload JSON body object.
+ * @param {object} payload Serializable JSON body.
  * @returns {void}
  */
 function sendJson(res, status, payload) {
@@ -37,22 +38,25 @@ function sendJson(res, status, payload) {
 }
 
 /**
- * Redacts potential API key strings before returning upstream errors to clients.
+ * Redacts potential API keys or bearer tokens before returning upstream errors.
  * @param {*} message Raw error message.
- * @returns {string} Safe sanitized message.
+ * @returns {string} Redacted safe string.
  */
 function redactErrorText(message) {
-  return sanitizeInput(String(message || '').replace(/AIza[A-Za-z0-9_-]{10,}/g, '[redacted]'), 200);
+  const scrubbed = String(message || '')
+    .replace(/AIza[A-Za-z0-9_-]{10,}/g, '[redacted]')
+    .replace(/Bearer\s+[^\s]+/gi, 'Bearer [redacted]')
+    .replace(/([?&]key=)[^&\s]+/gi, '$1[redacted]');
+  return sanitizeInput(scrubbed, 200);
 }
 
 /**
- * Validates HTTP method and Content-Type header before reading payload.
- * @param {object} req HTTP request object.
- * @returns {{ok: boolean, status?: number, error?: string}} Validation outcome.
+ * Validates HTTP method, Content-Type, and Content-Length before reading payload.
+ * @param {object} req Incoming HTTP request object.
+ * @returns {{ok: boolean, status?: number, error?: string}} Header validation outcome.
  */
 export function validateProxyHeaders(req) {
-  const method = String(req?.method || '').toUpperCase();
-  if (method !== 'POST') {
+  if (String(req?.method || '').toUpperCase() !== 'POST') {
     return { ok: false, status: 405, error: 'Method Not Allowed. Use POST.' };
   }
   const headers = req?.headers || {};
@@ -61,53 +65,55 @@ export function validateProxyHeaders(req) {
     return { ok: false, status: 415, error: 'Unsupported Media Type. Expected application/json.' };
   }
   const contentLength = Number(headers['content-length'] || 0);
-  if (Number.isFinite(contentLength) && contentLength >= MAX_PAYLOAD_BYTES) {
+  if (Number.isFinite(contentLength) && contentLength >= API_CONFIG.maxPayloadBytes) {
     return { ok: false, status: 413, error: 'Payload Too Large. Request must be under 20 KB.' };
   }
   return { ok: true };
 }
 
 /**
- * Parses and validates pre-buffered `req.body` against the 20 KB size limit.
- * @param {string|object} rawBody Pre-parsed or string request body.
- * @returns {{ok: boolean, data?: object, status?: number, error?: string}} Validation outcome.
+ * Safely parses raw JSON text into a non-array plain object.
+ * @param {string} rawText UTF-8 JSON payload string.
+ * @returns {{ok: boolean, data?: object, status?: number, error?: string}} Parse outcome.
  */
-function validatePrebufferedBody(rawBody) {
-  const rawStr = typeof rawBody === 'string' ? rawBody : JSON.stringify(rawBody);
-  if (Buffer.byteLength(rawStr, 'utf8') >= MAX_PAYLOAD_BYTES) {
-    return { ok: false, status: 413, error: 'Payload Too Large. Request must be under 20 KB.' };
+function parseJsonObject(rawText) {
+  const parsed = safeJSONParse(rawText, null);
+  if (!parsed || Array.isArray(parsed)) {
+    return { ok: false, status: 400, error: 'Malformed JSON object body.' };
   }
-  const parsed = safeJSONParse(rawStr, null);
-  return parsed && !Array.isArray(parsed) ? { ok: true, data: parsed } : { ok: false, status: 400, error: 'Malformed JSON object body.' };
+  return { ok: true, data: parsed };
 }
 
 /**
- * Reads and size-bounds the request body (< 20 KB) without trusting raw globals.
- * @param {object} req HTTP request object.
+ * Reads and size-bounds an HTTP request body (< 20 KB).
+ * @param {object} req Incoming HTTP request object or stream.
  * @returns {Promise<{ok: boolean, data?: object, status?: number, error?: string}>} Parsed body or error.
  */
 async function readBoundedBody(req) {
   if (req.body !== undefined) {
-    return validatePrebufferedBody(req.body);
+    const rawStr = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+    if (Buffer.byteLength(rawStr, 'utf8') >= API_CONFIG.maxPayloadBytes) {
+      return { ok: false, status: 413, error: 'Payload Too Large. Request must be under 20 KB.' };
+    }
+    return parseJsonObject(rawStr);
   }
   const chunks = [];
   let totalBytes = 0;
   for await (const chunk of req) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
     totalBytes += buf.length;
-    if (totalBytes >= MAX_PAYLOAD_BYTES) {
+    if (totalBytes >= API_CONFIG.maxPayloadBytes) {
       return { ok: false, status: 413, error: 'Payload Too Large. Request must be under 20 KB.' };
     }
     chunks.push(buf);
   }
-  const parsed = safeJSONParse(Buffer.concat(chunks).toString('utf8'), null);
-  return parsed && !Array.isArray(parsed) ? { ok: true, data: parsed } : { ok: false, status: 400, error: 'Malformed JSON object body.' };
+  return parseJsonObject(Buffer.concat(chunks).toString('utf8'));
 }
 
 /**
  * Resolves ordered model fallback array, honoring optional allowlisted preferredModel.
- * @param {string} [preferred] Optional requested model name.
- * @returns {string[]} Allowlisted priority sequence.
+ * @param {string} [preferred] Optional requested model identifier.
+ * @returns {Array<string>} Ordered allowlisted model IDs.
  */
 function resolveModelOrder(preferred) {
   if (typeof preferred === 'string' && ALLOWED_MODELS.has(preferred)) {
@@ -117,39 +123,61 @@ function resolveModelOrder(preferred) {
 }
 
 /**
- * Resolves bounded generationConfig parameters, keeping interactive Coach calls fast.
- * @param {object} body Parsed client request body.
+ * Resolves clamped generationConfig parameters, keeping Coach replies fast.
+ * @param {object} body Parsed request payload.
  * @returns {{temperature: number, maxOutputTokens: number, responseMimeType: string}} Safe config.
  */
 function resolveGenerationConfig(body) {
   const isCoach = body?.mode === 'coach';
-  const responseMimeType = body?.generationConfig?.responseMimeType === 'application/json' ? 'application/json' : 'text/plain';
+  const defaultTokens = isCoach ? API_CONFIG.coachMaxTokens : API_CONFIG.advisoryMaxTokens;
+  const defaultTemp = isCoach ? API_CONFIG.coachTemp : API_CONFIG.advisoryTemp;
+  const mime = body?.generationConfig?.responseMimeType === 'application/json' ? 'application/json' : 'text/plain';
   const rawMax = Number(body?.generationConfig?.maxOutputTokens);
-  const maxOutputTokens = Number.isFinite(rawMax) && rawMax >= 64 && rawMax <= 1400 ? Math.round(rawMax) : (isCoach ? 280 : 1400);
+  const validMax = Number.isFinite(rawMax) && rawMax >= API_CONFIG.minTokensBound && rawMax <= API_CONFIG.advisoryMaxTokens;
   const rawTemp = Number(body?.generationConfig?.temperature);
-  const temperature = Number.isFinite(rawTemp) && rawTemp >= 0 && rawTemp <= 1 ? rawTemp : (isCoach ? 0.3 : 0.35);
-  return { temperature, maxOutputTokens, responseMimeType };
+  const validTemp = Number.isFinite(rawTemp) && rawTemp >= 0 && rawTemp <= 1;
+  return {
+    temperature: validTemp ? rawTemp : defaultTemp,
+    maxOutputTokens: validMax ? Math.round(rawMax) : defaultTokens,
+    responseMimeType: mime,
+  };
 }
 
 /**
- * Sanitizes and shapes the client payload into a safe Gemini generateContent body.
- * @param {object} body Parsed request payload.
- * @returns {{ok: boolean, upstreamBody?: object, models?: string[], error?: string}} Validated upstream body.
+ * Sanitizes incoming Gemini conversation turns cleanly.
+ * @param {Array<object>} contents Raw contents turn list.
+ * @returns {{ok: boolean, sanitizedContents?: Array<object>, error?: string}} Validated turns.
  */
-export function buildGeminiUpstreamBody(body) {
-  if (!body || !Array.isArray(body.contents) || body.contents.length === 0 || body.contents.length > 6) {
+function sanitizeContentTurns(contents) {
+  if (!Array.isArray(contents) || contents.length === 0 || contents.length > MAX_TURNS) {
     return { ok: false, error: 'Invalid contents array.' };
   }
   const sanitizedContents = [];
-  for (const turn of body.contents) {
-    const text = sanitizeInput(turn?.parts?.[0]?.text || '', 8000);
+  for (const turn of contents) {
+    const text = sanitizeInput(turn?.parts?.[0]?.text || '', MAX_TURN_TEXT_LEN);
     if (!text) {
       return { ok: false, error: 'Empty prompt part is not allowed.' };
     }
     sanitizedContents.push({ role: turn?.role === 'model' ? 'model' : 'user', parts: [{ text }] });
   }
-  const upstreamBody = { contents: sanitizedContents, generationConfig: resolveGenerationConfig(body) };
-  const sysText = sanitizeInput(body?.systemInstruction?.parts?.[0]?.text || '', 2400);
+  return { ok: true, sanitizedContents };
+}
+
+/**
+ * Sanitizes and shapes client payload into a valid Gemini generateContent body.
+ * @param {object} body Parsed request payload.
+ * @returns {{ok: boolean, upstreamBody?: object, models?: Array<string>, error?: string}} Shaped payload.
+ */
+export function buildGeminiUpstreamBody(body) {
+  const turns = sanitizeContentTurns(body?.contents);
+  if (!turns.ok) {
+    return turns;
+  }
+  const upstreamBody = {
+    contents: turns.sanitizedContents,
+    generationConfig: resolveGenerationConfig(body),
+  };
+  const sysText = sanitizeInput(body?.systemInstruction?.parts?.[0]?.text || '', MAX_SYSTEM_TEXT_LEN);
   if (sysText) {
     upstreamBody.systemInstruction = { parts: [{ text: sysText }] };
   }
@@ -157,13 +185,13 @@ export function buildGeminiUpstreamBody(body) {
 }
 
 /**
- * Constructs and verifies the target Google Gemini HTTPS endpoint URL.
+ * Constructs and validates target Google Gemini HTTPS endpoint URL.
  * @param {string} model Allowlisted Gemini model identifier.
- * @returns {string} Verified endpoint URL.
+ * @returns {string} Verified endpoint URL string.
  */
 function buildVerifiedGeminiUrl(model) {
   const target = new URL(`${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`);
-  if (target.protocol !== 'https:' || target.hostname !== ALLOWED_GEMINI_HOST) {
+  if (target.protocol !== 'https:' || target.hostname !== API_CONFIG.geminiHost) {
     throw new Error('Blocked unapproved AI endpoint host.');
   }
   return target.toString();
@@ -172,14 +200,14 @@ function buildVerifiedGeminiUrl(model) {
 /**
  * Issues a single timed Gemini REST call for one allowlisted model.
  * @param {string} model Model identifier.
- * @param {string} apiKey Gemini API key.
+ * @param {string} apiKey Server-side Gemini API key.
  * @param {object} upstreamBody Request body.
  * @param {Function} fetchImpl Fetch implementation.
- * @returns {Promise<{ok: boolean, status: number, model: string, data?: object, error?: string}>} Attempt result.
+ * @returns {Promise<{ok: boolean, status: number, model: string, data?: object, error?: string}>} Attempt outcome.
  */
 async function callSingleGeminiModel(model, apiKey, upstreamBody, fetchImpl) {
   const controller = new AbortController();
-  const timerId = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  const timerId = setTimeout(() => controller.abort(), API_CONFIG.aiTimeoutMs);
   try {
     const response = await fetchImpl(buildVerifiedGeminiUrl(model), {
       method: 'POST',
@@ -204,54 +232,64 @@ async function callSingleGeminiModel(model, apiKey, upstreamBody, fetchImpl) {
 /**
  * Calls Google Gemini REST API across allowlisted active fallback models.
  * @param {string} apiKey Server-side Gemini API key.
- * @param {object} upstreamBody Validated Gemini generateContent request body.
+ * @param {object} upstreamBody Validated Gemini request body.
  * @param {Array<string>} models Ordered model priority list.
- * @param {Function} [fetchImpl=fetch] Fetch implementation.
+ * @param {Function} fetchImpl Fetch implementation.
  * @returns {Promise<{ok: boolean, status: number, model?: string, data?: object, error?: string}>} Result.
  */
-async function callGeminiCascade(apiKey, upstreamBody, models, fetchImpl = fetch) {
+async function callGeminiCascade(apiKey, upstreamBody, models, fetchImpl) {
   let lastResult = { ok: false, status: 502, error: 'Gemini upstream unavailable.' };
   for (const model of models) {
-    if (!ALLOWED_MODELS.has(model)) { continue; }
+    if (!ALLOWED_MODELS.has(model)) {
+      continue;
+    }
     lastResult = await callSingleGeminiModel(model, apiKey, upstreamBody, fetchImpl);
-    if (lastResult.ok || FATAL_STATUSES.has(lastResult.status)) { return lastResult; }
+    if (lastResult.ok || FATAL_STATUSES.has(lastResult.status)) {
+      return lastResult;
+    }
   }
   return lastResult;
 }
 
 /**
+ * Executes header checks, bounding, and upstream Gemini cascade for a request.
+ * @param {object} req Incoming request.
+ * @param {object} res Outgoing response.
+ * @param {Function} fetchImpl Fetch implementation.
+ * @param {Function} resolveKey Key provider function.
+ * @returns {Promise<void>} Resolves once response is sent.
+ */
+async function handleGeminiRequest(req, res, fetchImpl, resolveKey) {
+  const headerCheck = validateProxyHeaders(req);
+  if (!headerCheck.ok) {
+    if (headerCheck.status === 405 && typeof res.setHeader === 'function') { res.setHeader('Allow', 'POST'); }
+    return sendJson(res, headerCheck.status, { error: headerCheck.error });
+  }
+  const apiKey = String(resolveKey() || '').trim();
+  if (!apiKey) {
+    return sendJson(res, 503, { error: 'Server GEMINI_API_KEY is not configured. Use optional BYOK key in header.' });
+  }
+  const bodyResult = await readBoundedBody(req);
+  if (!bodyResult.ok) {
+    return sendJson(res, bodyResult.status, { error: bodyResult.error });
+  }
+  const shaped = buildGeminiUpstreamBody(bodyResult.data);
+  if (!shaped.ok) {
+    return sendJson(res, 400, { error: shaped.error });
+  }
+  const result = await callGeminiCascade(apiKey, shaped.upstreamBody, shaped.models, fetchImpl);
+  return sendJson(res, result.ok ? 200 : result.status, result.ok ? { model: result.model, candidate: result.data } : { error: result.error });
+}
+
+/**
  * Creates a configurable Vercel serverless handler for `/api/gemini`.
- * @param {object} [deps] Optional dependency overrides for unit testing.
+ * @param {object} [deps={}] Optional dependency overrides for unit testing.
  * @returns {Function} Request handler `(req, res) => Promise<void>`.
  */
 export function createGeminiHandler(deps = {}) {
   const fetchImpl = deps.fetchImpl || fetch;
   const resolveKey = typeof deps.getApiKey === 'function' ? deps.getApiKey : () => process.env.GEMINI_API_KEY;
-  return async function handler(req, res) {
-    const headerCheck = validateProxyHeaders(req);
-    if (!headerCheck.ok) {
-      if (headerCheck.status === 405 && typeof res.setHeader === 'function') { res.setHeader('Allow', 'POST'); }
-      sendJson(res, headerCheck.status, { error: headerCheck.error });
-      return;
-    }
-    const apiKey = resolveKey();
-    if (!apiKey) {
-      sendJson(res, 503, { error: 'Server GEMINI_API_KEY is not configured. Use temporary in-memory BYOK key in header.' });
-      return;
-    }
-    const bodyResult = await readBoundedBody(req);
-    if (!bodyResult.ok) {
-      sendJson(res, bodyResult.status, { error: bodyResult.error });
-      return;
-    }
-    const shaped = buildGeminiUpstreamBody(bodyResult.data);
-    if (!shaped.ok) {
-      sendJson(res, 400, { error: shaped.error });
-      return;
-    }
-    const result = await callGeminiCascade(apiKey, shaped.upstreamBody, shaped.models, fetchImpl);
-    sendJson(res, result.ok ? 200 : result.status, result.ok ? { model: result.model, candidate: result.data } : { error: result.error });
-  };
+  return (req, res) => handleGeminiRequest(req, res, fetchImpl, resolveKey);
 }
 
 export default createGeminiHandler();

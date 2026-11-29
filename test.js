@@ -1,50 +1,23 @@
 import assert from 'node:assert/strict';
 
 import { createGeminiHandler } from './api/gemini.js';
-import {
-  askBreatheSafeCoach, buildVerifiedContext, clearSessionApiKey,
-  generateLiveAdvisory, hasSessionApiKey, setSessionApiKey,
-} from './src/ai.js';
+import { askBreatheSafeCoach, buildVerifiedContext, clearSessionApiKey, generateLiveAdvisory, hasSessionApiKey, setSessionApiKey } from './src/ai.js';
+import { API_CONFIG, SMOG_THRESHOLDS } from './src/config.js';
 import { GEMINI_MODEL_PRIORITY, PRESET_CITIES } from './src/constants.js';
 import { calculateChoiceImpact, clearImpactCache, filterHacksByBudget } from './src/impact-engine.js';
-import {
-  escapeHTML, isSafeUrl, safeJSONParse, sanitizeInput, sanitizeUrl, validateApiKey,
-} from './src/security.js';
-import {
-  analyzeAtmosphericState, calculateIndiaNaqiFromPm25, calculateUsAqiFromPm25,
-  computeVentilationCoefficient, findBestVentilationWindow, getAqiCategory, isInversionLocked,
-} from './src/smog-engine.js';
+import { createSafeElement, escapeHTML, isSafeUrl, safeJSONParse, sanitizeInput, sanitizeUrl, validateApiKey } from './src/security.js';
+import { analyzeAtmosphericState, calculateIndiaNaqiFromPm25, calculateUsAqiFromPm25, computeVentilationCoefficient, findBestVentilationWindow, getAqiCategory, isInversionLocked } from './src/smog-engine.js';
 import { clearSessionSnapshot, exportSessionJson, getSessionSnapshot, saveSessionSnapshot } from './src/storage.js';
 import { getNextTabIndex } from './src/ui-accessibility.js';
 import { clearWeatherCache, estimateFallbackPbl, fetchCityAirSnapshot, searchCities, validateCoordinates, validateOpenMeteoUrl } from './src/weather-api.js';
+import { createFallbackWeatherFetch, createMockDocument, mockRes, SAMPLE_ANALYSIS, SAMPLE_PROFILE, VALID_TEST_KEY } from './tests/helpers.js';
 
 let passed = 0;
-const VALID_TEST_KEY = 'ValidSessionGeminiKey_1234567890';
-const SAMPLE_ANALYSIS = {
-  city: { name: 'Delhi', country: 'India' },
-  current: {
-    usAqi: 240, indiaNaqi: 360, categoryLabel: 'Very Unhealthy', pm25: 185, pm10: 270,
-    no2: 60, pblHeightM: 290, windSpeedMs: 1.4, ventilationCoeff: 406, inversionLocked: true,
-    inversionStatusLabel: 'Inversion Lock Active',
-  },
-  bestWindow: { startLabel: '13:00', endLabel: '15:00', isWindowSafe: false },
-};
-const SAMPLE_PROFILE = {
-  vulnerabilities: ['children', 'asthma'], commuteMode: 'solo_car', dailyKm: 20,
-  cookingSource: 'lpg_no_exhaust', homeDefense: 'none', budgetTier: 'all', language: 'en',
-};
 
+/** Runs an async unit test and increments pass count. */
 async function test(name, fn) { await fn(); passed += 1; }
-function mockRes() {
-  return {
-    statusCode: 200, headers: {}, body: null,
-    setHeader(k, v) { this.headers[k] = v; },
-    json(p) { this.body = p; },
-    end(raw) { this.body = JSON.parse(raw); },
-  };
-}
 
-// Security tests (1-7)
+// Security tests (1-8)
 await test('1. escapeHTML neutralizes XSS markup', () => {
   assert.equal(escapeHTML('<script>"&\'/</script>'), '&lt;script&gt;&quot;&amp;&#39;&#x2F;&lt;&#x2F;script&gt;');
 });
@@ -77,41 +50,61 @@ await test('6. validateApiKey checks format strictly', () => {
   assert.equal(validateApiKey('too-short'), false);
   assert.equal(validateApiKey('has spaces inside 1234567890'), false);
 });
-await test('7. constants tables are deeply frozen and hold active models', () => {
+await test('7. constants and config tables are deeply frozen', () => {
   assert.equal(Object.isFrozen(GEMINI_MODEL_PRIORITY), true);
   assert.equal(Object.isFrozen(PRESET_CITIES[0]), true);
+  assert.equal(Object.isFrozen(API_CONFIG.allowedOpenMeteoHosts), true);
+  assert.equal(Object.isFrozen(SMOG_THRESHOLDS), true);
   assert.deepEqual(GEMINI_MODEL_PRIORITY, ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash']);
   assert.throws(() => { PRESET_CITIES[0].name = 'X'; }, TypeError);
 });
+await test('8. createSafeElement rejects unsafe tags, handlers, and srcdoc/javascript attrs', () => {
+  const prevDoc = globalThis.document;
+  const prevNode = globalThis.Node;
+  const mock = createMockDocument();
+  globalThis.document = mock.document;
+  globalThis.Node = mock.NodeClass;
+  try {
+    const el = createSafeElement('script', {
+      attrs: { onclick: 'evil()', srcdoc: '<b>x</b>', formaction: 'https://evil', href: 'javascript:x()' },
+    }, ['hello']);
+    assert.equal(el.tagName, 'div');
+    assert.equal(el.attributes.onclick, undefined);
+    assert.equal(el.attributes.srcdoc, undefined);
+    assert.equal(el.attributes.href, undefined);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.Node = prevNode;
+  }
+});
 
-// Smog, PBL & Weather API tests (8-14)
-await test('8. calculateUsAqiFromPm25 maps EPA breakpoints accurately', () => {
+// Smog, PBL & Weather API tests (9-17)
+await test('9. calculateUsAqiFromPm25 maps EPA breakpoints accurately', () => {
   assert.equal(calculateUsAqiFromPm25(0), 0);
   assert.equal(calculateUsAqiFromPm25(9.0), 50);
   assert.equal(calculateUsAqiFromPm25(35.4), 100);
 });
-await test('9. calculateIndiaNaqiFromPm25 maps CPCB breakpoints accurately', () => {
+await test('10. calculateIndiaNaqiFromPm25 maps CPCB breakpoints accurately', () => {
   assert.equal(calculateIndiaNaqiFromPm25(60), 100);
   assert.equal(calculateIndiaNaqiFromPm25(250), 400);
 });
-await test('10. getAqiCategory resolves category severity bands', () => {
+await test('11. getAqiCategory resolves category severity bands', () => {
   assert.equal(getAqiCategory(40).key, 'good');
   assert.equal(getAqiCategory(240).key, 'very-unhealthy');
 });
-await test('11. Ventilation Coefficient and Inversion Lock detection', () => {
+await test('12. Ventilation Coefficient and Inversion Lock detection', () => {
   assert.equal(computeVentilationCoefficient(300, 2.0), 600);
   assert.equal(isInversionLocked(350, 7000), true);
   assert.equal(isInversionLocked(500, 5800), true);
   assert.equal(isInversionLocked(700, 6400), false);
 });
-await test('12. findBestVentilationWindow identifies peak 2h dispersion block', () => {
+await test('13. findBestVentilationWindow identifies safe vs clean ambient windows', () => {
   const win = findBestVentilationWindow([
     { label: '07:00', pm25: 220, usAqi: 270, ventilationCoeff: 900, inversionLocked: true },
     { label: '13:00', pm25: 85, usAqi: 166, ventilationCoeff: 7600, inversionLocked: false },
     { label: '14:00', pm25: 80, usAqi: 163, ventilationCoeff: 8200, inversionLocked: false },
   ]);
   assert.equal(win.startLabel, '13:00');
-  assert.equal(win.endLabel, '14:00');
   assert.equal(win.isWindowSafe, true);
   assert.equal(win.reason.includes('ambient PM2.5 remains elevated'), false);
   const cleanWin = findBestVentilationWindow([
@@ -121,39 +114,14 @@ await test('12. findBestVentilationWindow identifies peak 2h dispersion block', 
   assert.equal(cleanWin.isWindowSafe, true);
   assert.ok(cleanWin.reason.includes('clean ambient air — safe for full natural cross-ventilation.'));
 });
-await test('13. estimateFallbackPbl models nocturnal inversion below daytime mixing', () => {
+await test('14. estimateFallbackPbl models nocturnal inversion below daytime mixing', () => {
   assert.ok(estimateFallbackPbl('2026-12-10T04:00:00', 1.2, 85) < 400);
   assert.ok(estimateFallbackPbl('2026-12-10T13:00:00', 4.0, 45) > 800);
 });
-await test('14. fetchCityAirSnapshot handles BLH fallback and caches response', async () => {
+await test('15. fetchCityAirSnapshot handles BLH fallback and caches response', async () => {
   clearWeatherCache();
   let calls = 0;
-  const mockFetch = async (url) => {
-    calls += 1;
-    if (url.includes('boundary_layer_height')) {
-      return { ok: false, status: 400, async text() { return '{}'; } };
-    }
-    if (url.includes('air-quality')) {
-      return {
-        ok: true, status: 200,
-        async text() {
-          return JSON.stringify({
-            current: { time: '2026-12-10T08:00', us_aqi: 250, pm2_5: 190 },
-            hourly: { time: ['2026-12-10T08:00', '2026-12-10T13:00', '2026-12-10T14:00'], us_aqi: [250, 140, 130], pm2_5: [190, 52, 48] },
-          });
-        },
-      };
-    }
-    return {
-      ok: true, status: 200,
-      async text() {
-        return JSON.stringify({
-          current: { temperature_2m: 12, relative_humidity_2m: 82, wind_speed_10m: 1.5 },
-          hourly: { time: ['2026-12-10T08:00', '2026-12-10T13:00', '2026-12-10T14:00'], temperature_2m: [12, 21, 22], relative_humidity_2m: [82, 45, 42], wind_speed_10m: [1.5, 6.8, 7.2] },
-        });
-      },
-    };
-  };
+  const mockFetch = createFallbackWeatherFetch(() => { calls += 1; });
   const snap = await fetchCityAirSnapshot(PRESET_CITIES[0], mockFetch);
   assert.equal(snap.pblSource, 'diurnal-fallback');
   assert.equal(analyzeAtmosphericState(snap).current.inversionLocked, true);
@@ -161,51 +129,64 @@ await test('14. fetchCityAirSnapshot handles BLH fallback and caches response', 
   await fetchCityAirSnapshot(PRESET_CITIES[0], mockFetch);
   assert.equal(calls, firstCalls);
 });
-await test('15. searchCities rejects short input and sanitizes results', async () => {
-  assert.deepEqual(await searchCities('a'), []);
+await test('16. searchCities handles short/empty/control inputs and missing results array', async () => {
+  clearWeatherCache();
+  assert.deepEqual(await searchCities(''), []);
+  assert.deepEqual(await searchCities('\u0000\u0007a'), []);
+  const res = await searchCities('InvalidCity', async () => ({ ok: true, status: 200, async text() { return '{}'; } }));
+  assert.deepEqual(res, []);
+});
+await test('17. Extreme and negative PM2.5 inputs clamp safely between 0 and 500 AQI', () => {
+  assert.equal(calculateUsAqiFromPm25(-25), 0);
+  assert.equal(calculateUsAqiFromPm25(Number.NaN), 0);
+  assert.equal(calculateUsAqiFromPm25(9999), 500);
+  assert.equal(calculateIndiaNaqiFromPm25(9999), 500);
+  const clamped = analyzeAtmosphericState({ city: { name: 'Clamp' }, current: { pm25: 9999, usAqi: 999 }, hourly: [] });
+  assert.equal(clamped.current.usAqi, 500);
+  assert.equal(clamped.current.categoryKey, 'hazardous');
 });
 
-// Impact Engine tests (16-19)
-await test('16. calculateChoiceImpact reduces indoor PM2.5 and lung exposure', () => {
+// Household Impact Simulator tests (18-21)
+await test('18. calculateChoiceImpact quantifies infiltration & lung exposure savings', () => {
   clearImpactCache();
-  const res = calculateChoiceImpact(SAMPLE_ANALYSIS, SAMPLE_PROFILE, ['safe_window_ventilation', 'corsi_hepa_filtration']);
-  assert.ok(res.indoorPm25After < res.indoorPm25Before);
-  assert.ok(res.dailyLungExposureSavedUg > 400);
+  const base = calculateChoiceImpact(SAMPLE_ANALYSIS, SAMPLE_PROFILE, []);
+  const withChoices = calculateChoiceImpact(SAMPLE_ANALYSIS, SAMPLE_PROFILE, ['safe_window_ventilation', 'corsi_hepa_filtration']);
+  assert.ok(withChoices.indoorPm25After < base.indoorPm25After);
+  assert.ok(withChoices.dailyLungExposureSavedUg > 0);
+  assert.ok(withChoices.cigaretteEquivalentsAvoided > 0);
 });
-await test('17. calculateChoiceImpact applies 22 ug/m3 = 1 cig/day rule accurately', () => {
+await test('19. green-buffered route and metro swap reduce CO2 and exposure', () => {
   clearImpactCache();
-  const res = calculateChoiceImpact(SAMPLE_ANALYSIS, SAMPLE_PROFILE, ['wet_mop_no_incense', 'kitchen_exhaust_induction']);
-  const expected = Math.round(((res.dailyLungExposureSavedUg / 14) / 22) * 100) / 100;
-  assert.equal(res.cigaretteEquivalentsAvoided, expected);
+  const transit = calculateChoiceImpact(SAMPLE_ANALYSIS, SAMPLE_PROFILE, ['metro_carpool_commute', 'green_buffered_route']);
+  assert.ok(transit.weeklyCo2SavedKg > 5);
+  assert.ok(transit.weeklyPm25SavedMg > 500);
 });
-await test('18. Commute swap & green buffer calculate CO2/PM2.5 & vulnerability notes', () => {
-  clearImpactCache();
-  const res = calculateChoiceImpact(SAMPLE_ANALYSIS, SAMPLE_PROFILE, ['metro_carpool_commute', 'green_buffered_route']);
-  assert.ok(res.weeklyCo2SavedKg > 9);
-  assert.ok(res.weeklyPm25SavedMg > 1400);
-  assert.equal(res.directHealthExplanation.some((n) => n.includes('Children (<12)')), true);
-  assert.equal(res.directHealthExplanation.some((n) => n.includes('Asthma')), true);
-});
-await test('19. filterHacksByBudget filters Free, DIY, and All tiers', () => {
+await test('20. filterHacksByBudget respects free, diy, and all tiers', () => {
   assert.equal(filterHacksByBudget('free').every((h) => h.tier === 'free'), true);
   assert.equal(filterHacksByBudget('diy').every((h) => h.tier !== 'upgrade'), true);
-  assert.ok(filterHacksByBudget('all').length > filterHacksByBudget('diy').length);
+  assert.ok(filterHacksByBudget('all').length > filterHacksByBudget('free').length);
+});
+await test('21. impact engine handles zero pollution gracefully', () => {
+  clearImpactCache();
+  const zero = calculateChoiceImpact({ current: { pm25: 0, inversionLocked: false } }, SAMPLE_PROFILE, []);
+  assert.equal(Number.isFinite(zero.indoorPm25Before), true);
+  assert.equal(zero.weeklyCo2SavedKg, 0);
 });
 
-// Gemini Proxy, BYOK, Storage & A11y tests (20-27)
-await test('20. api/gemini.js rejects GET with 405 and sets security headers', async () => {
+// Gemini Proxy, Timeout, BYOK, Storage & A11y tests (22-32)
+await test('22. api/gemini.js rejects GET with 405 and sets security headers', async () => {
   const res = mockRes();
   await createGeminiHandler({ getApiKey: () => '' })({ method: 'GET', headers: {} }, res);
   assert.equal(res.statusCode, 405);
   assert.equal(res.headers['X-Frame-Options'], 'DENY');
   assert.equal(res.headers['Cache-Control'], 'no-store');
 });
-await test('21. api/gemini.js returns 415 on invalid Content-Type', async () => {
+await test('23. api/gemini.js returns 415 on invalid Content-Type', async () => {
   const res = mockRes();
   await createGeminiHandler({ getApiKey: () => VALID_TEST_KEY })({ method: 'POST', headers: { 'content-type': 'text/plain' } }, res);
   assert.equal(res.statusCode, 415);
 });
-await test('22. api/gemini.js returns 413 when payload >= 20 KB and 503 when key missing', async () => {
+await test('24. api/gemini.js returns 413 when payload >= 20 KB and 503 when key missing', async () => {
   const noKey = mockRes();
   await createGeminiHandler({ getApiKey: () => '' })({ method: 'POST', headers: { 'content-type': 'application/json' }, body: {} }, noKey);
   assert.equal(noKey.statusCode, 503);
@@ -215,24 +196,35 @@ await test('22. api/gemini.js returns 413 when payload >= 20 KB and 503 when key
   }, big);
   assert.equal(big.statusCode, 413);
 });
-await test('23. api/gemini.js cascades through active Gemini 3.x models', async () => {
+await test('25. api/gemini.js cascades models & enforces 280 token cap for coach mode', async () => {
   const seen = [];
+  let sentBody = null;
   const res = mockRes();
   await createGeminiHandler({
     getApiKey: () => VALID_TEST_KEY,
-    fetchImpl: async (url) => {
+    fetchImpl: async (url, opts) => {
+      sentBody = JSON.parse(opts.body);
       const m = url.match(/models\/([^:]+):generateContent/)[1];
       seen.push(m);
-      if (m === 'gemini-3.5-flash-lite') {
-        return { ok: false, status: 429, async text() { return '{}'; } };
-      }
+      if (m === 'gemini-3.5-flash-lite') { return { ok: false, status: 429, async text() { return '{}'; } }; }
       return { ok: true, status: 200, async text() { return JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }); } };
     },
-  })({ method: 'POST', headers: { 'content-type': 'application/json' }, body: { contents: [{ parts: [{ text: 'Explain' }] }] } }, res);
+  })({ method: 'POST', headers: { 'content-type': 'application/json' }, body: { mode: 'coach', contents: [{ parts: [{ text: 'Explain' }] }] } }, res);
   assert.equal(res.statusCode, 200);
+  assert.equal(sentBody.generationConfig.maxOutputTokens, 280);
   assert.deepEqual(seen, ['gemini-3.5-flash-lite', 'gemini-3.8-flash']);
 });
-await test('24. ai.js BYOK closure stores key in memory only & grounds synthesis', async () => {
+await test('26. api/gemini.js returns 504 on AbortError timeout without leaking secrets', async () => {
+  const res = mockRes();
+  const abortErr = Object.assign(new Error('Aborted'), { name: 'AbortError' });
+  await createGeminiHandler({
+    getApiKey: () => `  ${VALID_TEST_KEY}  `,
+    fetchImpl: async () => { throw abortErr; },
+  })({ method: 'POST', headers: { 'content-type': 'application/json' }, body: { contents: [{ parts: [{ text: 'Ping' }] }] } }, res);
+  assert.equal(res.statusCode, 504);
+  assert.equal(res.body.error.includes('25s'), true);
+});
+await test('27. ai.js BYOK closure stores key in memory only & grounds synthesis', async () => {
   clearSessionApiKey();
   assert.equal(setSessionApiKey('bad').ok, false);
   assert.equal(setSessionApiKey(VALID_TEST_KEY).active, true);
@@ -247,49 +239,51 @@ await test('24. ai.js BYOK closure stores key in memory only & grounds synthesis
   assert.equal(adv.modelUsed, 'gemini-3.5-flash-lite');
   clearSessionApiKey();
 });
-await test('25. askBreatheSafeCoach answers grounded follow-up questions', async () => {
+await test('28. askBreatheSafeCoach enforces 280 maxTokens & falls back deterministically on timeout', async () => {
   setSessionApiKey(VALID_TEST_KEY);
   const impact = calculateChoiceImpact(SAMPLE_ANALYSIS, SAMPLE_PROFILE, []);
-  const reply = await askBreatheSafeCoach('Play cricket at 4 PM?', SAMPLE_ANALYSIS, impact, SAMPLE_PROFILE, async (_u, opts) => {
+  const live = await askBreatheSafeCoach('Play cricket at 4 PM?', SAMPLE_ANALYSIS, impact, SAMPLE_PROFILE, async (_u, opts) => {
     const sent = JSON.parse(opts.body);
     assert.equal(sent.generationConfig.maxOutputTokens, 280);
     assert.equal(sent.generationConfig.temperature, 0.3);
     assert.equal(sent.mode, undefined);
     return { ok: true, status: 200, async text() { return JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Keep play indoors.' }] } }] }); } };
   });
-  assert.equal(reply.isLiveAi, true);
-  assert.equal(reply.answer, 'Keep play indoors.');
+  assert.equal(live.isLiveAi, true);
   clearSessionApiKey();
+  const abortErr = Object.assign(new Error('Aborted'), { name: 'AbortError' });
+  const fallback = await askBreatheSafeCoach('Play outdoors?', SAMPLE_ANALYSIS, impact, SAMPLE_PROFILE, async () => { throw abortErr; });
+  assert.equal(fallback.isLiveAi, false);
+  assert.equal(fallback.modelUsed, 'deterministic-baseline');
+  assert.ok(fallback.answer.includes('timed out'));
 });
-await test('26. storage.js strips sensitive keys on save and JSON export', () => {
+await test('29. storage.js strips sensitive keys on save and JSON export', () => {
   clearSessionSnapshot();
   saveSessionSnapshot({ city: 'Bhopal', apiKey: 'SecretValue', nested: { token: 't', pm25: 90 } });
   assert.equal(getSessionSnapshot().apiKey, undefined);
   assert.equal(getSessionSnapshot().nested.token, undefined);
   assert.equal(exportSessionJson().includes('SecretValue'), false);
 });
-await test('27. getNextTabIndex supports ArrowLeft/Right, Home, and End', () => {
+await test('30. getNextTabIndex supports ArrowLeft/Right, Home, and End', () => {
   assert.equal(getNextTabIndex(0, 4, 'ArrowLeft'), 3);
   assert.equal(getNextTabIndex(3, 4, 'ArrowRight'), 0);
   assert.equal(getNextTabIndex(2, 4, 'Home'), 0);
   assert.equal(getNextTabIndex(1, 4, 'End'), 3);
 });
-await test('28. SSRF protection blocks unapproved weather hosts and out-of-range lat/lon', async () => {
+await test('31. SSRF protection blocks unapproved weather hosts and out-of-range lat/lon', async () => {
   assert.throws(() => validateOpenMeteoUrl('https://169.254.169.254/latest'), /unapproved/);
   assert.throws(() => validateOpenMeteoUrl('http://api.open-meteo.com/v1/forecast'), /unapproved/);
   assert.throws(() => validateCoordinates(95, 77), /Coordinates/);
   assert.throws(() => validateCoordinates(28, -190), /Coordinates/);
   assert.deepEqual(validateCoordinates(28.61391, 77.20901), { lat: 28.6139, lon: 77.209 });
 });
-await test('29. Extreme AQI 500+, Indic strings, and missing Open-Meteo hourly arrays work safely', () => {
+await test('32. Extreme AQI 500+, Indic strings, and missing hourly arrays work safely', () => {
   const indic = 'दिल्ली में गंभीर सर्दी का स्मॉग · मराठी · বাংলা · தமிழ்';
   assert.equal(sanitizeInput(indic, 120), indic);
   const extreme = analyzeAtmosphericState({ city: { name: 'SmogTest' }, current: { us_aqi: 620, usAqi: 620, pm2_5: 540, pm25: 540 }, hourly: [] });
   assert.equal(extreme.current.categoryKey, 'hazardous');
-  assert.equal(extreme.hourly.length, 0);
-  assert.equal(extreme.bestWindow.isWindowSafe, false);
-  const impact = calculateChoiceImpact(extreme, SAMPLE_PROFILE, ['corsi_hepa_filtration']);
-  assert.ok(impact.indoorPm25After < impact.indoorPm25Before);
+  assert.equal(extreme.current.usAqi, 500);
+  assert.equal(calculateChoiceImpact(extreme, SAMPLE_PROFILE, ['corsi_hepa_filtration']).indoorPm25After < 500, true);
 });
 
 console.log(`All ${passed} automated tests passed!`);

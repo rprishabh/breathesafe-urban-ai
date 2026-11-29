@@ -1,3 +1,4 @@
+import { UI_LABELS } from './config.js';
 import { SUPPORTED_LANGUAGES } from './constants.js';
 
 let activeSpeech = false;
@@ -104,7 +105,7 @@ export function stopSpeechReadout(buttonEl) {
   }
   activeSpeech = false;
   if (buttonEl) {
-    buttonEl.textContent = 'Read Advisory Aloud';
+    buttonEl.textContent = UI_LABELS.readAloudDefault;
     buttonEl.setAttribute('aria-pressed', 'false');
   }
 }
@@ -140,7 +141,10 @@ export function toggleAdvisorySpeech(text, languageCode, buttonEl, announcerEl) 
   utterance.onend = () => stopSpeechReadout(buttonEl);
   utterance.onerror = () => stopSpeechReadout(buttonEl);
   activeSpeech = true;
-  if (buttonEl) { buttonEl.textContent = 'Stop Reading'; buttonEl.setAttribute('aria-pressed', 'true'); }
+  if (buttonEl) {
+    buttonEl.textContent = UI_LABELS.readAloudBusy;
+    buttonEl.setAttribute('aria-pressed', 'true');
+  }
   window.speechSynthesis.speak(utterance);
   return true;
 }
