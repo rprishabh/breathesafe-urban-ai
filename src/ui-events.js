@@ -68,6 +68,14 @@ export function cacheDomRefs() {
  */
 function bindHeaderAndSearchEvents(refs, handlers) {
   let searchTimer = null;
+  const clearDebounce = () => {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+  };
+  const cancelAllSearch = () => {
+    clearDebounce();
+    handlers.onCancelSearch?.();
+  };
   refs.byokForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     handlers.onSaveByok(refs.byokInput?.value || '');
@@ -80,25 +88,36 @@ function bindHeaderAndSearchEvents(refs, handlers) {
   });
   refs.cityForm?.addEventListener('submit', (e) => {
     e.preventDefault();
+    clearDebounce();
     handlers.onSearchCity(refs.cityInput?.value || '', true);
   });
   refs.cityInput?.addEventListener('input', (e) => {
-    clearTimeout(searchTimer);
+    clearDebounce();
     searchTimer = setTimeout(() => handlers.onSearchCity(e.target.value, false), 280);
   });
   refs.cityInput?.addEventListener('keydown', (e) => {
-    handleComboboxKeydown(e, refs.cityInput, refs.citySuggestions, handlers.onSelectSuggestion);
+    handleComboboxKeydown(e, refs.cityInput, refs.citySuggestions, (idx) => {
+      clearDebounce();
+      handlers.onSelectSuggestion(idx);
+    }, cancelAllSearch);
   });
   refs.citySuggestions?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-suggestion-index]');
     if (btn) {
+      clearDebounce();
       handlers.onSelectSuggestion(Number(btn.dataset.suggestionIndex));
     }
   });
   refs.presetCities?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-city-id]');
     if (btn) {
+      cancelAllSearch();
       handlers.onSelectPreset(btn.dataset.cityId);
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (refs.cityForm && !refs.cityForm.contains(e.target)) {
+      cancelAllSearch();
     }
   });
 }

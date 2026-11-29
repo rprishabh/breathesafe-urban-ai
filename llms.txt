@@ -1,0 +1,11 @@
+# BreatheSafe Urban AI
+
+> Real-time urban air quality and winter smog assistant powered by live Open-Meteo atmospheric telemetry, deterministic Planetary Boundary Layer (PBL) and Ventilation Coefficient physics, a household direct-choice exposure simulator, and a grounded Google Gemini coaching proxy.
+
+BreatheSafe Urban AI computes EPA US AQI, India CPCB NAQI, nocturnal/winter inversion lock detection, peak 2-hour cross-ventilation windows, indoor PM2.5 infiltration, Berkeley Earth cigarette-equivalents avoided, and weekly CO2/PM2.5 emission savings deterministically in ES2022 JavaScript before invoking Google Gemini (`gemini-3.5-flash-lite` primary, `gemini-3.8-flash` fallback) for personalized schedules and multilingual Q&A.
+
+## Key Resources
+
+- [Live Application](https://breathesafeurbanai.vercel.app/)
+- [Source Repository](https://github.com/rprishabh/breathesafe-urban-ai)
+- [Project Documentation](https://github.com/rprishabh/breathesafe-urban-ai/blob/main/README.md)

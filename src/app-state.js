@@ -93,3 +93,50 @@ export function stripQueryString() {
     window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
   }
 }
+
+/**
+ * Creates a sequence-guarded async city search controller preventing stale responses.
+ * @param {object} opts Search hooks `{ searchFn, onSuggestions, onPickFirst, onEmpty, onCancel }`.
+ * @returns {{search: Function, invalidate: Function}} Race-safe search controller.
+ */
+export function createCitySearchManager(opts) {
+  let latestSeq = 0;
+  let activeController = null;
+
+  const abortInFlight = () => {
+    latestSeq += 1;
+    activeController?.abort();
+    activeController = null;
+  };
+
+  const invalidate = () => {
+    abortInFlight();
+    opts.onCancel?.();
+  };
+
+  const search = async (query, isSubmit) => {
+    const trimmed = String(query || '').trim();
+    if (trimmed.length < 2) {
+      invalidate();
+      if (isSubmit) {
+        await opts.onReloadCurrent?.();
+      }
+      return;
+    }
+    abortInFlight();
+    const seq = latestSeq;
+    activeController = new AbortController();
+    const cities = await opts.searchFn(query, activeController.signal).catch(() => []);
+    if (seq !== latestSeq) {
+      return;
+    }
+    opts.onSuggestions(cities, isSubmit);
+    if (isSubmit && cities.length > 0) {
+      await opts.onPickFirst(cities);
+    } else if (isSubmit && cities.length === 0) {
+      opts.onEmpty?.();
+    }
+  };
+
+  return { search, invalidate };
+}

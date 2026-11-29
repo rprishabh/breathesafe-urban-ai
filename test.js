@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import { createGeminiHandler } from './api/gemini.js';
 import { askBreatheSafeCoach, buildVerifiedContext, clearSessionApiKey, generateLiveAdvisory, hasSessionApiKey, setSessionApiKey } from './src/ai.js';
+import { createCitySearchManager } from './src/app-state.js';
 import { API_CONFIG, SMOG_THRESHOLDS } from './src/config.js';
 import { GEMINI_MODEL_PRIORITY, PRESET_CITIES } from './src/constants.js';
 import { calculateChoiceImpact, clearImpactCache, filterHacksByBudget } from './src/impact-engine.js';
@@ -10,7 +11,7 @@ import { analyzeAtmosphericState, calculateIndiaNaqiFromPm25, calculateUsAqiFrom
 import { clearSessionSnapshot, exportSessionJson, getSessionSnapshot, saveSessionSnapshot } from './src/storage.js';
 import { getNextOptionIndex, getNextTabIndex } from './src/ui-accessibility.js';
 import { clearWeatherCache, estimateFallbackPbl, fetchCityAirSnapshot, searchCities, validateCoordinates, validateOpenMeteoUrl } from './src/weather-api.js';
-import { createFallbackWeatherFetch, createMockDocument, mockRes, SAMPLE_ANALYSIS, SAMPLE_PROFILE, VALID_TEST_KEY } from './tests/helpers.js';
+import { createAbortError, createDeferredSearch, createFallbackWeatherFetch, mockRes, SAMPLE_ANALYSIS, SAMPLE_PROFILE, VALID_TEST_KEY, withMockDom } from './tests/helpers.js';
 
 let passed = 0;
 
@@ -59,12 +60,7 @@ await test('7. constants and config tables are deeply frozen', () => {
   assert.throws(() => { PRESET_CITIES[0].name = 'X'; }, TypeError);
 });
 await test('8. createSafeElement rejects unsafe tags, handlers, and srcdoc/javascript attrs', () => {
-  const prevDoc = globalThis.document;
-  const prevNode = globalThis.Node;
-  const mock = createMockDocument();
-  globalThis.document = mock.document;
-  globalThis.Node = mock.NodeClass;
-  try {
+  withMockDom(() => {
     const el = createSafeElement('script', {
       attrs: { onclick: 'evil()', srcdoc: '<b>x</b>', formaction: 'https://evil', href: 'javascript:x()' },
     }, ['hello']);
@@ -72,10 +68,7 @@ await test('8. createSafeElement rejects unsafe tags, handlers, and srcdoc/javas
     assert.equal(el.attributes.onclick, undefined);
     assert.equal(el.attributes.srcdoc, undefined);
     assert.equal(el.attributes.href, undefined);
-  } finally {
-    globalThis.document = prevDoc;
-    globalThis.Node = prevNode;
-  }
+  });
 });
 
 // Smog, PBL & Weather API tests (9-17)
@@ -217,11 +210,9 @@ await test('25. api/gemini.js cascades models & enforces 280 token cap for coach
 });
 await test('26. api/gemini.js returns 504 on AbortError timeout without leaking secrets', async () => {
   const res = mockRes();
-  const abortErr = Object.assign(new Error('Aborted'), { name: 'AbortError' });
-  await createGeminiHandler({
-    getApiKey: () => `  ${VALID_TEST_KEY}  `,
-    fetchImpl: async () => { throw abortErr; },
-  })({ method: 'POST', headers: { 'content-type': 'application/json' }, body: { contents: [{ parts: [{ text: 'Ping' }] }] } }, res);
+  await createGeminiHandler({ getApiKey: () => `  ${VALID_TEST_KEY}  `, fetchImpl: async () => { throw createAbortError(); } })({
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: { contents: [{ parts: [{ text: 'Ping' }] }] },
+  }, res);
   assert.equal(res.statusCode, 504);
   assert.equal(res.body.error.includes('25s'), true);
 });
@@ -253,8 +244,7 @@ await test('28. askBreatheSafeCoach enforces 280 maxTokens & falls back determin
   assert.equal(live.isLiveAi, true);
   assert.equal(live.answer, 'Keep play indoors.');
   clearSessionApiKey();
-  const abortErr = Object.assign(new Error('Aborted'), { name: 'AbortError' });
-  const fallback = await askBreatheSafeCoach('Play outdoors?', SAMPLE_ANALYSIS, impact, SAMPLE_PROFILE, async () => { throw abortErr; });
+  const fallback = await askBreatheSafeCoach('Play outdoors?', SAMPLE_ANALYSIS, impact, SAMPLE_PROFILE, async () => { throw createAbortError(); });
   assert.equal(fallback.isLiveAi, false);
   assert.equal(fallback.modelUsed, 'deterministic-baseline');
   assert.ok(fallback.answer.includes('timed out'));
@@ -292,6 +282,14 @@ await test('32. Extreme AQI 500+, Indic strings, and missing hourly arrays work 
   assert.equal(extreme.bestWindow.isWindowSafe, false);
   const impact = calculateChoiceImpact(extreme, SAMPLE_PROFILE, ['corsi_hepa_filtration']);
   assert.ok(impact.indoorPm25After < impact.indoorPm25Before);
+});
+await test('33. stale late city search responses do not reopen suggestions after invalidate', async () => {
+  let rendered = 0;
+  let cancelled = 0;
+  const deferred = createDeferredSearch();
+  const mgr = createCitySearchManager({ searchFn: deferred.searchFn, onSuggestions: () => { rendered += 1; }, onPickFirst: () => {}, onCancel: () => { cancelled += 1; } });
+  const pending = mgr.search('Lahore', false); mgr.invalidate(); deferred.resolveWith([{ name: 'Lahore', latitude: 31.5, longitude: 74.3 }]); await pending;
+  assert.equal(cancelled, 1); assert.equal(rendered, 0);
 });
 
 console.log(`All ${passed} automated tests passed!`);

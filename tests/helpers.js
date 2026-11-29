@@ -83,6 +83,35 @@ export function createMockDocument() {
 }
 
 /**
+ * Executes a callback with temporary lightweight global DOM mocks, restoring originals afterward.
+ * @param {Function} fn Callback executed with `{ document, NodeClass }`.
+ * @returns {void}
+ */
+export function createAbortError() {
+  return Object.assign(new Error('Aborted'), { name: 'AbortError' });
+}
+
+export function createDeferredSearch() {
+  let resolve;
+  const searchFn = () => new Promise((r) => { resolve = r; });
+  return { searchFn, resolveWith: (rows) => resolve(rows) };
+}
+
+export function withMockDom(fn) {
+  const prevDoc = globalThis.document;
+  const prevNode = globalThis.Node;
+  const mock = createMockDocument();
+  globalThis.document = mock.document;
+  globalThis.Node = mock.NodeClass;
+  try {
+    fn(mock);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.Node = prevNode;
+  }
+}
+
+/**
  * Builds an Open-Meteo fetch stub that rejects `boundary_layer_height` to exercise diurnal fallback.
  * @param {Function} onCall Hook called with request URL on each fetch.
  * @returns {Function} Mock fetch implementation.

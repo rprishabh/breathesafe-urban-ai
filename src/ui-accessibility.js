@@ -146,9 +146,10 @@ export function updateComboboxActiveOption(inputEl, listboxEl, nextIndex) {
 export function closeCitySuggestions(inputEl, listboxEl) {
   if (listboxEl) {
     listboxEl.hidden = true;
+    listboxEl.replaceChildren();
   }
   inputEl?.setAttribute('aria-expanded', 'false');
-  updateComboboxActiveOption(inputEl, listboxEl, -1);
+  inputEl?.removeAttribute('aria-activedescendant');
 }
 
 /**
@@ -157,9 +158,10 @@ export function closeCitySuggestions(inputEl, listboxEl) {
  * @param {HTMLInputElement|null} inputEl Combobox input element.
  * @param {HTMLElement|null} listboxEl Listbox popup element.
  * @param {Function} onPick Callback receiving chosen suggestion index.
+ * @param {Function} [onCancel] Optional callback cancelling pending async searches.
  * @returns {void}
  */
-export function handleComboboxKeydown(event, inputEl, listboxEl, onPick) {
+export function handleComboboxKeydown(event, inputEl, listboxEl, onPick, onCancel = undefined) {
   if (!listboxEl || listboxEl.hidden) {
     return;
   }
@@ -168,6 +170,7 @@ export function handleComboboxKeydown(event, inputEl, listboxEl, onPick) {
   const currentIndex = options.findIndex((opt) => opt.id === activeId);
   if (event.key === 'Escape') {
     event.preventDefault();
+    onCancel?.();
     closeCitySuggestions(inputEl, listboxEl);
     return;
   }

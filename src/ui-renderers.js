@@ -88,12 +88,12 @@ export function renderCitySuggestions(container, cities, showEmpty = false, inpu
   const isHidden = cities.length === 0 && !showEmpty;
   if (container) {
     container.hidden = isHidden;
+    container.replaceChildren(fragment);
   }
   if (inputEl) {
     inputEl.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
     inputEl.removeAttribute('aria-activedescendant');
   }
-  commitFragment(container, fragment);
 }
 
 /**

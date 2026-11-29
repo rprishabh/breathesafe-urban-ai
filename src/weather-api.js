@@ -55,14 +55,17 @@ export function clearWeatherCache() {
 }
 
 /**
- * Fetches JSON from an allowlisted Open-Meteo endpoint with timeout and redirect protection.
+ * Fetches JSON from an allowlisted Open-Meteo endpoint with timeout and abort propagation.
  * @param {string} url Candidate HTTPS Open-Meteo URL.
  * @param {Function} [fetchImpl=fetch] Fetch implementation.
+ * @param {AbortSignal} [externalSignal] Optional caller abort signal.
  * @returns {Promise<object>} Parsed response object.
  */
-async function fetchSafeJson(url, fetchImpl = fetch) {
+async function fetchSafeJson(url, fetchImpl = fetch, externalSignal = undefined) {
   const verifiedUrl = validateOpenMeteoUrl(url);
   const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  externalSignal?.addEventListener('abort', onAbort, { once: true });
   const timerId = setTimeout(() => controller.abort(), API_CONFIG.weatherTimeoutMs);
   try {
     const response = await fetchImpl(verifiedUrl, {
@@ -81,6 +84,7 @@ async function fetchSafeJson(url, fetchImpl = fetch) {
     return parsed;
   } finally {
     clearTimeout(timerId);
+    externalSignal?.removeEventListener('abort', onAbort);
   }
 }
 
@@ -88,9 +92,10 @@ async function fetchSafeJson(url, fetchImpl = fetch) {
  * Searches Open-Meteo geocoding for matching urban locations.
  * @param {string} rawQuery User search query.
  * @param {Function} [fetchImpl=fetch] Fetch implementation.
+ * @param {{signal?: AbortSignal}} [opts={}] Optional abort options.
  * @returns {Promise<Array<import('./config.js').CityLocation>>} Normalized city suggestions.
  */
-export async function searchCities(rawQuery, fetchImpl = fetch) {
+export async function searchCities(rawQuery, fetchImpl = fetch, opts = {}) {
   const query = sanitizeInput(rawQuery, 80);
   if (query.length < 2) {
     return [];
@@ -101,7 +106,7 @@ export async function searchCities(rawQuery, fetchImpl = fetch) {
     return cached;
   }
   const url = `${OPEN_METEO_ENDPOINTS.geocoding}?name=${encodeURIComponent(query)}&count=${WEATHER_DEFAULTS.geocodingLimit}&language=en&format=json`;
-  const data = await fetchSafeJson(url, fetchImpl);
+  const data = await fetchSafeJson(url, fetchImpl, opts.signal);
   const cities = normalizeGeocodingResults(data.results);
   writeCache(cacheKey, cities);
   return cities;
