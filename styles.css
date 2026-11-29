@@ -81,12 +81,16 @@ section[id] { scroll-margin-top: 110px; }
 .byok-drawer summary::-webkit-details-marker { display: none; }
 .byok-drawer summary:hover { background: var(--bg-subtle); }
 .byok-drawer[open] .byok-form {
-  position: absolute; right: 0; top: calc(100% + 0.45rem); z-index: 40;
-  padding: 0.75rem; background: var(--bg-surface); border: 1px solid var(--border-hair);
-  border-radius: var(--radius-md); box-shadow: var(--shadow-soft); width: min(92vw, 27rem);
+  position: absolute; right: 0; top: calc(100% + 0.5rem); z-index: 40;
+  padding: 0.9rem; background: var(--bg-surface); border: 1px solid var(--border-hair);
+  border-radius: var(--radius-md); box-shadow: 0 18px 36px -14px rgba(20, 26, 24, 0.24);
+  width: min(26rem, calc(100vw - 2rem)); max-width: none;
 }
-.byok-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; max-width: 100%; }
-.byok-form input {
+.byok-form { display: grid; gap: 0.45rem; }
+.byok-label { font-size: 0.86rem; font-weight: 700; color: var(--ink-primary); }
+.byok-help { margin: 0; font-size: 0.8rem; line-height: 1.4; color: var(--ink-secondary); }
+.byok-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+.byok-controls input {
   min-height: 44px; padding: 0.45rem 0.75rem; flex: 1 1 11rem; min-width: 0;
   border: 1px solid var(--border-hair); border-radius: var(--radius-md); background: var(--bg-surface); font-size: 0.9rem;
 }
@@ -274,14 +278,16 @@ h3 { font-size: 1.02rem; margin: 0 0 0.35rem; }
 .site-footer { max-width: 1380px; margin: 0 auto; padding: 0 1.25rem 2rem; font-size: 0.85rem; color: var(--ink-secondary); }
 .site-footer p { max-width: 72ch; margin: 0; }
 
+@media (max-width: 1140px) {
+  .header-ai-tools, .byok-drawer[open] { width: 100%; }
+  .byok-drawer[open] .byok-form { position: static; width: 100%; margin-top: 0.5rem; }
+}
 @media (max-width: 920px) { .hero-grid, .bento-grid, .studio-layout { grid-template-columns: 1fr; } }
 @media (max-width: 768px) {
   .workspace { padding: 1rem 0.75rem 2.5rem; }
   .panel { padding: 1rem; }
-  .search-row, .byok-form { flex-direction: column; align-items: stretch; }
-  .byok-drawer { width: 100%; }
-  .byok-drawer[open] .byok-form { position: static; width: 100%; margin-top: 0.45rem; }
-  .byok-form input { min-width: 0; width: 100%; }
+  .search-row, .byok-controls { flex-direction: column; align-items: stretch; }
+  .byok-controls input { min-width: 0; width: 100%; }
   .kpi-grid, .impact-banner, .form-grid, .timeline-cards, .hacks-grid, .impact-breakdown-list { grid-template-columns: 1fr; }
   .hourly-timeline { grid-template-columns: repeat(24, minmax(22px, 1fr)); gap: 0.25rem; }
 }
