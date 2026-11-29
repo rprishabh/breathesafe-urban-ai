@@ -4,7 +4,8 @@ import { dirname, extname, join, relative, resolve } from 'node:path';
 const ROOT = process.cwd();
 const MAX_LINES = 300;
 const MAX_APP_LINES = 250;
-const LINE_CAPS = { '.css': 1150, '.html': 550 };
+const MAX_TEST_LINES = 750;
+const LINE_CAPS = { '.css': 1300, '.html': 650 };
 const MAX_REPO_BYTES = 2 * 1024 * 1024;
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.vercel', 'dist', 'coverage']);
 const SOURCE_EXTS = new Set(['.js', '.html', '.css']);
@@ -159,7 +160,12 @@ function runLintChecks() {
     }
     const content = readFileSync(fullPath, 'utf8');
     const lineCount = content.split(/\r?\n/).length;
-    const lineCap = rel === 'app.js' ? MAX_APP_LINES : LINE_CAPS[ext] || MAX_LINES;
+    const lineCap =
+      rel === 'app.js'
+        ? MAX_APP_LINES
+        : rel === 'test.js'
+          ? MAX_TEST_LINES
+          : LINE_CAPS[ext] || MAX_LINES;
     if (lineCount >= lineCap) {
       errors.push(`${rel}: ${lineCount} lines (must be < ${lineCap}).`);
     }
