@@ -226,3 +226,42 @@ export const INITIAL_DAO_PROPOSALS = deepFreeze([
     ],
   },
 ]);
+
+export const BUDDY_PROFILES = deepFreeze({
+  safe: {
+    label: 'Safe to Play Out!',
+    cls: 'is-safe',
+    paths: [
+      'M14 40h28a9 9 0 0 0 1-18 12 12 0 0 0-23-3 8 8 0 0 0-6 21z',
+      'M28 11c2-5 8-7 11-5-1 4-5 7-11 5z',
+      'M21 27c1-2 3-2 4 0',
+      'M31 27c1-2 3-2 4 0',
+      'M23 32c2.5 3.5 7.5 3.5 10 0',
+    ],
+  },
+  caution: {
+    label: 'Short Play Only',
+    cls: 'is-caution',
+    paths: [
+      'M14 38h28a9 9 0 0 0 1-18 12 12 0 0 0-23-3 8 8 0 0 0-6 21z',
+      'M21 25h3',
+      'M32 25h3',
+      'M24 30h8',
+      'M17 35c7 2.5 15 2.5 22 0v5c-7 2-15 2-22 0z',
+    ],
+  },
+  shield: {
+    label: 'Indoor Hero Mode',
+    cls: 'is-shield',
+    paths: [
+      'M28 6l16 6v12c0 12-7 21-16 26C19 45 12 36 12 24V12l16-6z',
+      'M19 20l5 2',
+      'M37 20l-5 2',
+      'M21 25h2.5',
+      'M32.5 25H35',
+      'M20 31c4-2 12-2 16 0l-2.5 8.5c-3.5 2-7.5 2-11 0L20 31z',
+      'M28 11v5',
+      'M25.5 13.5h5',
+    ],
+  },
+});

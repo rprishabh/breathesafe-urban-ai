@@ -1,4 +1,5 @@
 import { createSafeElement, createSafeSVG } from './security.js';
+import { BUDDY_PROFILES } from './simulator-catalog.js';
 
 export const ICON_PATHS = Object.freeze({
   wind: [
@@ -9,6 +10,17 @@ export const ICON_PATHS = Object.freeze({
   clock: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 6v6l4 2'],
   check: ['M20 6L9 17l-5-5'],
 });
+
+/** Resolves expressive BreatheBuddy mascot variant and kid/family verdict from AQI category. */
+function getBuddyProfile(categoryKey) {
+  if (categoryKey === 'good') {
+    return BUDDY_PROFILES.safe;
+  }
+  if (categoryKey === 'moderate' || categoryKey === 'sensitive') {
+    return BUDDY_PROFILES.caution;
+  }
+  return BUDDY_PROFILES.shield;
+}
 
 /** Captures focused descendant ID inside container when focus sits inside it. */
 export function captureFocusId(container) {
@@ -81,17 +93,27 @@ export function buildKpiCard(label, value, meta, toneClass = '') {
  */
 export function buildPrimaryAqiCard(cur) {
   const pct = Math.min(98, Math.max(2, Math.round((Number(cur.usAqi || 0) / 500) * 100)));
+  const buddy = getBuddyProfile(cur.categoryKey);
   const marker = createSafeElement('span', { className: 'aqi-gauge-marker' });
   marker.style.left = `${pct}%`;
   return createSafeElement(
     'article',
     { className: `kpi-card kpi-card--hero tone-${cur.categoryKey}` },
     [
-      createSafeElement('span', { className: 'kpi-label', text: 'US AQI (EPA Scale)' }),
-      createSafeElement('strong', {
-        className: 'kpi-value kpi-value--hero mono',
-        text: String(cur.usAqi),
-      }),
+      createSafeElement('div', { className: 'hero-aqi-top' }, [
+        createSafeElement('span', { className: 'kpi-label', text: 'US AQI (EPA Scale)' }),
+        createSafeElement('span', {
+          className: `buddy-verdict ${buddy.cls}`,
+          text: buddy.label,
+        }),
+      ]),
+      createSafeElement('div', { className: 'hero-aqi-main' }, [
+        createSafeElement('strong', {
+          className: 'kpi-value kpi-value--hero mono',
+          text: String(cur.usAqi),
+        }),
+        createSafeSVG('0 0 56 56', buddy.paths, `breathe-buddy ${buddy.cls}`),
+      ]),
       createSafeElement(
         'div',
         {
@@ -103,7 +125,10 @@ export function buildPrimaryAqiCard(cur) {
         },
         [createSafeElement('div', { className: 'aqi-gauge-fill' }), marker],
       ),
-      createSafeElement('span', { className: 'kpi-meta', text: cur.categoryLabel }),
+      createSafeElement('span', {
+        className: 'kpi-meta',
+        text: `${cur.categoryLabel} · Live Neighborhood Air Status`,
+      }),
     ],
   );
 }
